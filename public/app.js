@@ -726,6 +726,10 @@
       var b = { token: it.token, role: it.role, lat: it.lat, lon: it.lon,
                 speedKph: it.speedKph, heading: it.heading };
       if (it.label) b.label = it.label;
+      // Preserve the opt-in account link so a replayed offline probe still
+      // carries its nickname/verified badge instead of silently downgrading
+      // to anonymous on the feed.
+      if (it.link) b.link = it.link;
       return fetchJSON('/api/share', 10000, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -4028,7 +4032,7 @@
         cb(out);
       } catch (e) { cb(null); }
     };
-    img.onerror = function () { cb(null); };
+    img.onerror = function () { try { URL.revokeObjectURL(url); } catch (e) {} cb(null); };
     img.src = url;
   }
 
@@ -4126,6 +4130,9 @@
       } else {
         state.linkTok = '';
         state.linkExp = 0;
+        // 401 on action:link means the session expired/was revoked. Clear it
+        // so the UI honestly shows signed-out instead of retrying forever.
+        if (r.status === 401 && state.session && state.session.token) clearSession();
       }
       cb(state.linkTok || '');
     }).catch(function () { cb(''); });
@@ -4469,7 +4476,11 @@
       } else if (slot && slot.parentNode) {
         slot.parentNode.removeChild(slot);
       }
-    }).catch(function () { /* picture stays unloaded; nick + role remain */ });
+    }).catch(function () {
+      // Picture stays unloaded; drop the "Loading picture…" placeholder so
+      // it does not sit there forever, while nick + role remain.
+      if (slot && slot.parentNode) slot.parentNode.removeChild(slot);
+    });
   }
   function fillPopupPfp(uid, slot) {
     var p = state.profiles[uid];

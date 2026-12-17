@@ -35,6 +35,7 @@
 'use strict';
 
 var auth = require('./_auth.js');
+var utils = require('./_utils.js');
 var db = null;
 try { db = require('./_db.js'); } catch (e) { db = null; }
 
@@ -48,12 +49,23 @@ var DEGRADED_MS = 10 * 1000;       // cool-off before retrying a failing Redis
 var FEED_CACHE = 'public, max-age=0, s-maxage=2, must-revalidate';
 
 // ---- validation ----
-var ROLES = { driver: 1, passenger: 1 };
+// Null-prototype map so inherited keys ('constructor', 'toString', …) are
+// never mistaken for valid roles.
+var ROLES = Object.create(null);
+ROLES.driver = 1;
+ROLES.passenger = 1;
 
 function validReport(body) {
   if (!body || typeof body !== 'object') return { err: 'body must be an object' };
   var role = body.role;
-  if (!ROLES[role]) return { err: 'role must be "driver" or "passenger"' };
+  if (typeof role !== 'string' || !ROLES[role]) {
+    return { err: 'role must be "driver" or "passenger"' };
+  }
+  // Number(null) and Number('') are 0 — reject missing/blank coordinates
+  // instead of silently pinning a probe to (0, 0) in the Gulf of Guinea.
+  if (body.lat == null || body.lat === '' || body.lon == null || body.lon === '') {
+    return { err: 'lat and lon are required' };
+  }
   var lat = Number(body.lat);
   var lon = Number(body.lon);
   if (!isFinite(lat) || lat < -90 || lat > 90) return { err: 'lat out of range' };
@@ -197,6 +209,7 @@ UpstashClient.prototype._post = function (path, body) {
       Authorization: 'Bearer ' + self.token,
       'Content-Type': 'application/json'
     },
+    signal: (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(8000) : undefined,
     body: JSON.stringify(body)
   }).then(function (r) {
     return r.json().catch(function () { return null; }).then(function (j) {
@@ -386,9 +399,7 @@ function makeDefaultStore() {
 
 // JSON helpers
 function send(res, status, obj, cache) {
-  res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.setHeader('Cache-Control', cache || 'no-store');
-  res.status(status).json(obj);
+  return utils.sendJson(res, status, obj, cache || 'no-store');
 }
 
 // Per-instance, per-IP report bucket: the 4 s client cadence is advisory,
@@ -396,14 +407,7 @@ function send(res, status, obj, cache) {
 // Real clients POST at most ~1 per 2.5 s (24/min); 60/min leaves headroom
 // for two tabs on one IP while stopping hammer loops. (Per-instance on
 // serverless, so it is a speed bump, not a wall — the quota survives.)
-var RATE = { hits: Object.create(null), last: 0 };
-function rateLimited(req) {
-  var ip = ((req.headers && req.headers['x-forwarded-for']) || '').split(',')[0].trim() || 'local';
-  var now = Date.now();
-  if (now - RATE.last > 60000) { RATE.hits = Object.create(null); RATE.last = now; }
-  RATE.hits[ip] = (RATE.hits[ip] || 0) + 1;
-  return RATE.hits[ip] > 60;
-}
+var rateLimited = utils.makeRateLimiter(60);
 
 function createHandler(store) {
   var h = async function (req, res) {
@@ -517,7 +521,9 @@ function createHandler(store) {
     return send(res, 405, { error: 'method not allowed' });
   };
   h.store = store;
-  return h;
+  var wrapped = utils.withErrorHandling(h);
+  wrapped.store = store;
+  return wrapped;
 }
 
 var defaultStore = makeDefaultStore();

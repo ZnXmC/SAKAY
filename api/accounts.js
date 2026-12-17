@@ -27,6 +27,7 @@
 
 var auth = require('./_auth.js');
 var db = require('./_db.js');
+var utils = require('./_utils.js');
 
 var PFP_MAX = 64 * 1024;      // downscaled 128px JPEG data URL
 var RATE_N = 20;              // auth attempts per IP per minute
@@ -44,10 +45,11 @@ function makeStore() { return db.users(); }
 var store = makeStore();
 
 function send(res, status, obj) {
-  res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.setHeader('Cache-Control', 'no-store');
-  res.status(status).json(obj);
+  return utils.sendJson(res, status, obj);
 }
+// Fixed dummy hash so unknown-user logins still pay one scrypt cost — response
+// time no longer reveals whether a username/email exists.
+var DUMMY_HASH = auth.hashPassword('sakay-dummy-password-not-a-user');
 function uid() {
   return 'u' + Date.now().toString(36) + require('crypto').randomBytes(6).toString('hex');
 }
@@ -137,8 +139,15 @@ function createHandler(s) {
         passHash: auth.hashPassword(password), role: role, nick: nick,
         pfp: pfp, verified: 'unverified',
         createdAt: Date.now() };
-      await s.setUser(user);
-      await s.setDisplay(id, { nick: nick, v: 0 });
+      try {
+        await s.setUser(user);
+        await s.setDisplay(id, { nick: nick, v: 0 });
+      } catch (e) {
+        // Storage failure must never leave orphaned username/email claims.
+        try { await s.releaseName(username.toLowerCase()); } catch (e2) {}
+        try { await s.releaseEmail(email.toLowerCase()); } catch (e3) {}
+        throw e;
+      }
       return send(res, 200, { ok: true, token: mintUserToken(user), user: privateProfile(user) });
     }
 
@@ -155,7 +164,10 @@ function createHandler(s) {
         var byEmail = await s.uidByEmail(ident.toLowerCase());
         if (byEmail) found = await s.getUser(byEmail);
       }
-      if (!found || !auth.verifyPassword(pw, found.passHash)) {
+      var pwOk = found
+        ? auth.verifyPassword(pw, found.passHash)
+        : auth.verifyPassword(pw, DUMMY_HASH);
+      if (!found || !pwOk) {
         // Same message either way: no username/email existence oracle.
         return send(res, 401, { error: 'wrong username/email or password' });
       }
@@ -207,6 +219,7 @@ function createHandler(s) {
 
     // ---- change password (current password required) ----
     if (action === 'password') {
+      if (rateLimited(req)) return send(res, 429, { error: 'too many attempts; slow down' });
       var cur = String(body.current == null ? '' : body.current);
       var next = String(body.next == null ? '' : body.next);
       if (!auth.verifyPassword(cur, self.passHash)) return send(res, 401, { error: 'current password is wrong' });
@@ -220,6 +233,7 @@ function createHandler(s) {
     // display row, verification + documents). Probes already
     // shared decay on their own within 90 s and were never linked by name.
     if (action === 'delete-account') {
+      if (rateLimited(req)) return send(res, 429, { error: 'too many attempts; slow down' });
       var dpw = String(body.password == null ? '' : body.password);
       if (!auth.verifyPassword(dpw, self.passHash)) return send(res, 401, { error: 'password is wrong' });
       await s.releaseName(String(self.username).toLowerCase());
@@ -236,7 +250,9 @@ function createHandler(s) {
     return send(res, 400, { error: 'unknown action' });
   };
   h.store = s;
-  return h;
+  var wrapped = utils.withErrorHandling(h);
+  wrapped.store = s;
+  return wrapped;
 }
 
 var handler = createHandler(store);

@@ -13,6 +13,7 @@
 'use strict';
 
 var crypto = require('crypto');
+var utils = require('./_utils.js');
 
 var JWT_SECRET = process.env.SAKAY_JWT_SECRET || 'sakay-dev-only-secret';
 var ADMIN_USER = process.env.SAKAY_ADMIN_USER || 'admin';
@@ -77,12 +78,11 @@ function adminFromReq(req) {
   return p;
 }
 function isAdminLogin(user, pass) {
-  var a = Buffer.from(String(user || ''));
-  var b = Buffer.from(String(ADMIN_USER));
-  var c = Buffer.from(String(pass || ''));
-  var d = Buffer.from(String(ADMIN_PASS));
-  if (a.length !== b.length || c.length !== d.length) return false;
-  return crypto.timingSafeEqual(a, b) && crypto.timingSafeEqual(c, d);
+  // Hash-then-timingSafeEqual: constant time, length never leaks (was
+  // short-circuiting on mismatched lengths before comparing).
+  var userOk = utils.safeEqual(String(user || ''), String(ADMIN_USER));
+  var passOk = utils.safeEqual(String(pass || ''), String(ADMIN_PASS));
+  return userOk && passOk;
 }
 
 // scrypt password hashing. Stored format:
@@ -112,7 +112,8 @@ function makeRedis(url, token) {
       return fetch(url, {
         method: 'POST',
         headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-        body: JSON.stringify(arr)
+        body: JSON.stringify(arr),
+        signal: (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(8000) : undefined
       }).then(function (r) { return r.json(); }).then(function (j) {
         if (j && j.error) throw new Error(j.error);
         return j ? j.result : null;

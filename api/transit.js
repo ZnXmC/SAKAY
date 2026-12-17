@@ -15,6 +15,7 @@
 /* global fetch */
 
 const { transit_realtime } = require('gtfs-realtime-bindings');
+const utils = require('./_utils.js');
 
 // Whitelisted feeds (keyless, verified live). Only these ids are served.
 const FEEDS = {
@@ -51,6 +52,7 @@ async function fetchFeed(id) {
   if (hit && now - hit.at < MIN_TTL_MS) return hit;
   const res = await fetch(cfg.url, {
     headers: { 'user-agent': 'SmartMobilityForAll/1.0 (research; contact: stem@nu-cebu.example)' },
+    signal: (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(8000) : undefined,
   });
   if (!res.ok) throw new Error('upstream ' + res.status);
   const buf = new Uint8Array(await res.arrayBuffer());
@@ -159,8 +161,15 @@ function etagOf(str) {
 module.exports = async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Headers', 'content-type');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
   res.setHeader('Cache-Control', 'public, max-age=2, s-maxage=2');
   res.setHeader('X-Zero-Knowledge-Proxy', 'v1');
+
+  if (req.method === 'OPTIONS') { res.status(204).end(); return; }
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.setHeader('Allow', 'GET, HEAD, OPTIONS');
+    return utils.sendJson(res, 405, { error: 'method not allowed' }, 'no-store');
+  }
 
   const raw = (req.query && req.query.feed) || 'helsinki-vehicles';
   const parts = Array.isArray(raw) ? raw : String(raw).split(',');
@@ -197,10 +206,10 @@ module.exports = async (req, res) => {
     }
     res.status(200).end(body);
   } catch (err) {
-    res.status(502).json({
-      error: 'upstream fetch failed',
-      detail: String((err && err.message) || err),
-    });
+    // Never echo upstream/internal error detail to clients (it can reveal
+    // stack paths or upstream internals); keep the detail in function logs.
+    console.error('[transit] upstream fetch failed:', err && err.message ? err.message : err);
+    res.status(502).json({ error: 'upstream fetch failed' });
   }
 };
 

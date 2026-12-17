@@ -38,7 +38,8 @@ RedisDriverStore.prototype._cmd = function (arr) {
   return fetch(this.url, {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + this.token, 'Content-Type': 'application/json' },
-    body: JSON.stringify(arr)
+    body: JSON.stringify(arr),
+    signal: (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(8000) : undefined
   }).then(function (r) { return r.json(); }).then(function (j) {
     if (j.error) throw new Error(j.error);
     return j.result;
@@ -78,6 +79,9 @@ RedisDriverStore.prototype.remove = function (plate) {
 var crypto = require('crypto');
 var auth = null;
 try { auth = require('./_auth.js'); } catch (e) { auth = null; }
+var utils = require('./_utils.js');
+// Public registration is anonymous → throttle per IP so nobody can spam Redis.
+var registerLimited = utils.makeRateLimiter(30);
 function isAdmin(req) {
   // Admin JWT (hardcoded env login) is accepted alongside the legacy PIN
   // header so the admin panel can use one login for everything.
@@ -85,23 +89,19 @@ function isAdmin(req) {
     var p = auth.jwtVerify(auth.bearerToken(req));
     if (p && p.role === 'student_admin') return true;
   }
-  var pin = req.headers['x-admin-pin'];
+  var pin = (req.headers || {})['x-admin-pin'];
   if (typeof pin !== 'string' || !pin) return false;
   // Timing-safe compare so PIN guessing gains nothing from response timing.
-  var a = crypto.createHash('sha256').update(pin).digest();
-  var b = crypto.createHash('sha256').update(String(ADMIN_PIN)).digest();
-  return crypto.timingSafeEqual(a, b);
+  return utils.safeEqual(pin, String(ADMIN_PIN));
 }
 
 function send(res, status, obj) {
-  res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.setHeader('Cache-Control', 'no-store');
-  res.status(status).json(obj);
+  return utils.sendJson(res, status, obj);
 }
 
 var store = makeDefaultStore();
 
-module.exports = async function handler(req, res) {
+module.exports = utils.withErrorHandling(async function handler(req, res) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
 
   if (req.method === 'GET') {
@@ -152,7 +152,8 @@ module.exports = async function handler(req, res) {
       return send(res, 400, { error: 'unknown action' });
     }
 
-    // Public registration
+    // Public registration (anonymous — rate-limited against spam)
+    if (registerLimited(req)) return send(res, 429, { error: 'too many registrations; slow down' });
     var plate = String(body.plate || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
     var name = String(body.name || '').trim().slice(0, 80);
     var phone = String(body.phone || '').replace(/[^0-9+\-\s]/g, '').slice(0, 20);
@@ -177,4 +178,4 @@ module.exports = async function handler(req, res) {
   }
 
   return send(res, 405, { error: 'method not allowed' });
-};
+});

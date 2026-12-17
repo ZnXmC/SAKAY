@@ -14,3 +14,5 @@ __pycache__/
 __test_*
 PROJECT-ALL-SOURCES.txt
 SAKAY-PROJECT-DOSSIER.txt
+public/app.min.js
+public/app.min.js.map
