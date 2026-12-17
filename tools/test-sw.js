@@ -186,6 +186,16 @@ if (!/sakay-v/.test(src)) {
     ok(ev._responded === null, p + ' not intercepted → browser network path');
   }
 
+  // ---- TEST 4c: admin panel HTML (clean URL + legacy) is NEVER cached ----
+  console.log('4c) /admin + /admin.html network-only');
+  for (const p of ['/admin', '/admin.html']) {
+    const ev = new Event('fetch', new sandbox.Request('http://127.0.0.1:30000' + p));
+    fetchHandler(ev);
+    ok(ev._responded === null, p + ' not intercepted → browser network path');
+  }
+  const adminCached = Object.values(cacheStore).flatMap((m) => [...m.keys()]);
+  ok(!adminCached.some((u) => /\/admin(\.html)?$/.test(u)), 'no admin URL in any cache');
+
   // ---- TEST 5: quota rejection never breaks a response ----
   console.log('5) cache-quota failure is non-fatal');
   // replace put() with one that always rejects

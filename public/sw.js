@@ -101,8 +101,11 @@ self.addEventListener('fetch', function (event) {
     return;
   }
 
-  // 1a2b) Admin panel HTML — network-only, NEVER cached (privileged UI).
-  if (url.origin === self.location.origin && url.pathname === '/admin.html') {
+  // 1a2b) Admin panel HTML - network-only, NEVER cached (privileged UI).
+  // cleanUrls serves the panel at /admin, so match both the clean URL and
+  // the legacy .html path.
+  if (url.origin === self.location.origin &&
+      (url.pathname === '/admin' || url.pathname === '/admin.html')) {
     // No respondWith: the browser's default network handling applies.
     return;
   }
