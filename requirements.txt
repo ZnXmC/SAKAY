@@ -1,0 +1,4 @@
+# Python dependencies for SAKAY research/tooling scripts
+# Used by: tools/research/geocode-cebu.js (Node), tools/check_figures.py, tools/check_render.py, tools/make_icons.py
+requests>=2.31.0
+pillow>=10.0.0

@@ -1,10 +1,11 @@
-// tools/research/geocode-cebu.js — geocode the real CBRT Line 1 corridor
-// stations via OSM Nominatim (1 req/sec per usage policy; results cached).
+// tools/research/geocode-cebu.js — geocode Cebu corridor stations via OSM Nominatim
+// Consolidates all stations from the original iterative scripts (1 req/sec per usage policy; results cached).
 'use strict';
 const fs = require('fs');
 const path = require('path');
 
-const QUERIES = [
+const ALL_STATIONS = [
+  // Original corridor (Line 1 + key terminals)
   { station: 'IT Park', q: 'Cebu IT Park, Apas, Cebu City, Philippines' },
   { station: 'Ayala Center Cebu', q: 'Ayala Center Cebu, Cebu Business Park, Philippines' },
   { station: 'Sacred Heart', q: 'Sacred Heart School, Cebu City, Philippines' },
@@ -13,20 +14,36 @@ const QUERIES = [
   { station: 'CNU', q: 'Cebu Normal University, Osmeña Boulevard, Cebu City' },
   { station: 'CSBT', q: 'Cebu South Bus Terminal, N. Bacalso Avenue, Cebu City' },
   { station: 'V. Rama', q: 'V. Rama Avenue, Cebu City, Philippines' },
-  { station: 'SIT/CIT', q: 'Southern Institute of Technology, N. Bacalso Avenue, Cebu City' },
+  { station: 'SIT/CIT', q: 'Cebu Institute of Technology University, N. Bacalso Avenue, Cebu City' },
   { station: 'Mambaling', q: 'Mambaling, Cebu City, Philippines' },
   { station: 'SM Seaside', q: 'SM Seaside City Cebu, South Road Properties, Cebu' },
-  { station: 'SM Arena', q: 'SMX Arena? or Cebu? skip if ambiguous — use SM Seaside area' },
+  { station: 'SM City Cebu', q: 'SM City Cebu, North Reclamation Area, Cebu City' },
   { station: 'Nustar', q: 'Nustar Resort and Casino, Kawit Island, Cebu City' },
   { station: 'Il Corso', q: 'Il Corso Lifemalls, South Road Properties, Cebu City' },
+
+  // Additional stations from final pass
+  { station: 'City di Mare', q: 'City di Mare, South Road Properties, Cebu' },
+  { station: 'El Pardo', q: 'Pardo, Cebu City, Philippines' },
+  { station: 'Samar Loop', q: 'Samar Loop, Cebu City, Philippines' },
+  { station: 'Luz', q: "Luz's, Mabolo, Cebu City, Philippines" },
+  { station: 'Negros Road', q: 'Negros Road, Banilad, Cebu City, Philippines' },
+  { station: 'Pag-IBIG Ayala', q: 'Pag-IBIG Fund Cebu, Archbishop Reyes Avenue, Cebu City' },
 ];
 
 const OUT = path.join(__dirname, 'cebu-corridor-geocoded.json');
 
 async function main() {
-  const results = [];
-  for (const item of QUERIES) {
-    if (item.q.includes('skip')) continue;
+  // Load existing results if file exists (for incremental runs)
+  let results = [];
+  if (fs.existsSync(OUT)) {
+    try {
+      results = JSON.parse(fs.readFileSync(OUT, 'utf8'));
+    } catch { results = []; }
+  }
+  const existing = new Set(results.map(r => r.station));
+
+  for (const item of ALL_STATIONS) {
+    if (existing.has(item.station)) continue;
     const url = 'https://nominatim.openstreetmap.org/search?format=json&limit=1&q='
       + encodeURIComponent(item.q);
     try {
@@ -53,4 +70,5 @@ async function main() {
   fs.writeFileSync(OUT, JSON.stringify(results, null, 2));
   console.log('\nsaved', results.length, 'stations ->', OUT);
 }
+
 main();

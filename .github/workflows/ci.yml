@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Syntax check backend and frontend JS
+        run: |
+          for f in api/*.js public/app.js public/sw.js; do
+            echo "Checking $f"
+            node --check "$f"
+          done
+
+      - name: Validate Vercel config
+        run: node tools/validate-vercel.js
+
+      - name: Run unit and integration scripts
+        run: |
+          node tools/test.js
+          node tools/test-accounts.js
+          node tools/test-sw.js
+          node tools/test-tour.js

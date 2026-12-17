@@ -8,6 +8,8 @@
   "scripts": {
     "start": "node tools/serve-local.js",
     "dev": "node tools/serve-local.js",
+    "build": "esbuild public/app.js --bundle --minify --sourcemap --outfile=public/app.min.js",
+    "dev:build": "esbuild public/app.js --bundle --sourcemap --watch --outfile=public/app.min.js",
     "test": "node tools/test.js && node tools/test-sw.js && node tools/test-accounts.js && node tools/test-tour.js && node tools/check-theme.js",
     "test:api": "node tools/test.js",
     "test:sw": "node tools/test-sw.js",
@@ -18,6 +20,9 @@
   },
   "dependencies": {
     "gtfs-realtime-bindings": "^2.2.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.23.0"
   },
   "engines": {
     "node": ">=18"
