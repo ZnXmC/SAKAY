@@ -342,7 +342,7 @@ chk('drivers.js exists', drivers.indexOf('sakay:drivers') !== -1);
 chk('drivers.js: admin verify action', drivers.indexOf("action === 'approve'") !== -1);
 chk('drivers.js: PIN fallback kept', drivers.indexOf('x-admin-pin') !== -1);
 chk('drivers.js: accepts admin JWT', drivers.indexOf('student_admin') !== -1);
-chk('sw VERSION v57', sw.indexOf("sakay-v57") !== -1);
+chk('sw VERSION v58', sw.indexOf("sakay-v58") !== -1);
 
 // 32d) Sync-confusion fixes (the cross-device false alarms)
 chk('no fence copy in empty state', app.indexOf('sharing outside ') === -1);
@@ -501,8 +501,8 @@ chk('osm credit lives in settings, map corner clean', html.indexOf('map-credit-l
   app.indexOf('attributionControl: false') !== -1);
 chk('scripts deferred for first paint', html.indexOf('<script defer src="vendor/leaflet.js">') !== -1 &&
   html.indexOf('<script defer src="/app.min.js?v=') !== -1 &&
-  html.indexOf('/app.min.js?v=' + '57') !== -1 &&
-  sw.indexOf('/app.min.js?v=' + '57') !== -1);
+  html.indexOf('/app.min.js?v=' + '58') !== -1 &&
+  sw.indexOf('/app.min.js?v=' + '58') !== -1);
 chk('traffic summary dirty-checked', app.indexOf('_lastTrafficHtml') !== -1);
 chk('freshness ticker dirty-checked', app.indexOf('_lastFreshTxt') !== -1);
 chk('counters dirty-checked', app.indexOf('_lastCount') !== -1);

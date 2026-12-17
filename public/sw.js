@@ -8,7 +8,7 @@
  *     positions expire in 90 s and stale locations would mislead students.
  *     POST bodies (probe reports) are not interceptable here and pass through.
  */
-var VERSION = 'sakay-v57';
+var VERSION = 'sakay-v58';
 var SHELL_CACHE = VERSION + '-shell';
 var TILE_CACHE = VERSION + '-tiles';
 var DATA_CACHE = VERSION + '-data';
@@ -25,7 +25,7 @@ var MAX_DATA = 12;
 var SHELL_ASSETS = [
   '/',
   '/index.html',
-  '/app.min.js?v=57',
+  '/app.min.js?v=58',
   '/vendor/leaflet.js',
   '/vendor/leaflet.css',
   '/manifest.webmanifest',
