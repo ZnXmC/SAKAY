@@ -13,7 +13,6 @@
 'use strict';
 
 var DRIVERS_KEY = 'sakay:drivers';
-var ADMIN_PIN = process.env.SAKAY_ADMIN_PIN || '1234'; // change in prod!
 
 function makeDefaultStore() {
   var url = process.env.UPSTASH_REDIS_REST_URL;
@@ -38,7 +37,8 @@ RedisDriverStore.prototype._cmd = function (arr) {
   return fetch(this.url, {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + this.token, 'Content-Type': 'application/json' },
-    body: JSON.stringify(arr)
+    body: JSON.stringify(arr),
+    signal: (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(8000) : undefined
   }).then(function (r) { return r.json(); }).then(function (j) {
     if (j.error) throw new Error(j.error);
     return j.result;
@@ -76,36 +76,46 @@ RedisDriverStore.prototype.remove = function (plate) {
 };
 
 var crypto = require('crypto');
-var auth = null;
-try { auth = require('./_auth.js'); } catch (e) { auth = null; }
-function isAdmin(req) {
+var auth = require('./_auth.js');
+var db = require('./_db.js');
+var utils = require('./_utils.js');
+// Public registration is anonymous → throttle per IP so nobody can spam Redis.
+var registerLimited = utils.makeRateLimiter(30, 'drivers-register');
+async function isAdmin(req) {
   // Admin JWT (hardcoded env login) is accepted alongside the legacy PIN
-  // header so the admin panel can use one login for everything.
-  if (auth) {
-    var p = auth.jwtVerify(auth.bearerToken(req));
-    if (p && p.role === 'student_admin') return true;
-  }
-  var pin = req.headers['x-admin-pin'];
+  // header so the admin panel can use one login for everything. The JWT
+  // path checks the shared admin token version, so admin logout revokes it.
+  var p = await auth.adminTokenFromReq(req);
+  if (p && p.role === 'student_admin') return true;
+  // Fail closed when the PIN is not configured (production missing secret).
+  if (!auth.ADMIN_PIN) return false;
+  var pin = (req.headers || {})['x-admin-pin'];
   if (typeof pin !== 'string' || !pin) return false;
   // Timing-safe compare so PIN guessing gains nothing from response timing.
-  var a = crypto.createHash('sha256').update(pin).digest();
-  var b = crypto.createHash('sha256').update(String(ADMIN_PIN)).digest();
-  return crypto.timingSafeEqual(a, b);
+  return utils.safeEqual(pin, String(auth.ADMIN_PIN));
+}
+async function sessionUser(req) {
+  var sess = auth.userFromReq(req);
+  if (!sess) return null;
+  try {
+    var u = await db.users().getUser(sess.uid);
+    if (!u || !auth.tokenMatches(sess, u)) return null;
+    return u;
+  } catch (e) { return null; }
 }
 
 function send(res, status, obj) {
-  res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.setHeader('Cache-Control', 'no-store');
-  res.status(status).json(obj);
+  return utils.sendJson(res, status, obj);
 }
 
 var store = makeDefaultStore();
 
-module.exports = async function handler(req, res) {
+module.exports = utils.withErrorHandling(async function handler(req, res) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
+  if (!auth.requireConfigured(res)) return;
 
   if (req.method === 'GET') {
-    if (!isAdmin(req)) return send(res, 401, { error: 'Admin PIN required' });
+    if (!(await isAdmin(req))) return send(res, 401, { error: 'Admin PIN required' });
     var all = await store.getAll();
     var list = [];
     Object.keys(all).forEach(function (plate) {
@@ -125,7 +135,7 @@ module.exports = async function handler(req, res) {
     // PIN is rejected outright — it must never fall through into the public
     // registration path (that silently created records from failed admin calls).
     if (body.action) {
-      if (!isAdmin(req)) return send(res, 401, { error: 'Admin PIN required' });
+      if (!(await isAdmin(req))) return send(res, 401, { error: 'Admin PIN required' });
       var plate = String(body.plate || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
       if (!plate) return send(res, 400, { error: 'plate required' });
       if (body.action === 'approve') {
@@ -152,16 +162,27 @@ module.exports = async function handler(req, res) {
       return send(res, 400, { error: 'unknown action' });
     }
 
-    // Public registration
+    // Public registration (anonymous — rate-limited against spam).
+    // Existing pending plates are protected: only the authenticated original
+    // submitter or an admin may overwrite them; everyone else gets 409.
+    if (await registerLimited(req)) return send(res, 429, { error: 'too many registrations; slow down' });
     var plate = String(body.plate || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12);
     var name = String(body.name || '').trim().slice(0, 80);
     var phone = String(body.phone || '').replace(/[^0-9+\-\s]/g, '').slice(0, 20);
     if (!plate || plate.length < 4) return send(res, 400, { error: 'Valid license plate required (min 4 chars)' });
     if (!name || name.length < 2) return send(res, 400, { error: 'Driver name required' });
 
+    var caller = await sessionUser(req);
+    var adminCaller = await isAdmin(req);
     var existing = await store.get(plate);
     if (existing && existing.status === 'verified') {
       return send(res, 409, { error: 'This plate is already verified', status: 'verified' });
+    }
+    if (existing && existing.status === 'pending') {
+      var sameOwner = !!(caller && existing.ownerUid && existing.ownerUid === caller.uid);
+      if (!adminCaller && !sameOwner) {
+        return send(res, 409, { error: 'This plate is already pending review', status: 'pending' });
+      }
     }
 
     var driver = {
@@ -170,11 +191,12 @@ module.exports = async function handler(req, res) {
       status: 'pending',
       registeredAt: existing ? existing.registeredAt : Date.now(),
       verifiedAt: 0,
-      notes: ''
+      notes: '',
+      ownerUid: (caller && caller.uid) || (existing && existing.ownerUid) || ''
     };
     await store.set(plate, driver);
     return send(res, 200, { ok: true, plate: plate, status: 'pending', message: 'Registration submitted. Admin will verify against LTO records.' });
   }
 
   return send(res, 405, { error: 'method not allowed' });
-};
+});

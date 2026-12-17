@@ -8,7 +8,7 @@
  *     positions expire in 90 s and stale locations would mislead students.
  *     POST bodies (probe reports) are not interceptable here and pass through.
  */
-var VERSION = 'sakay-v57';
+var VERSION = 'sakay-v58';
 var SHELL_CACHE = VERSION + '-shell';
 var TILE_CACHE = VERSION + '-tiles';
 var DATA_CACHE = VERSION + '-data';
@@ -19,13 +19,13 @@ var DATA_CACHE = VERSION + '-data';
 var MAX_TILES = 1000;
 var MAX_DATA = 12;
 
-// NOTE: keep '/app.js?v=N' in sync with the script tag in index.html — the
+// NOTE: keep '/app.min.js?v=N' in sync with the script tag in index.html — the
 // page requests the versioned URL, and only an exact-match entry makes the
 // precache hit (query strings are part of the cache key).
 var SHELL_ASSETS = [
   '/',
   '/index.html',
-  '/app.js?v=57',
+  '/app.min.js?v=58',
   '/vendor/leaflet.js',
   '/vendor/leaflet.css',
   '/manifest.webmanifest',
@@ -97,6 +97,15 @@ self.addEventListener('fetch', function (event) {
   // (wrong nickname, wrong panel, private email exposed).
   if (url.origin === self.location.origin &&
       (url.pathname === '/api/accounts' || url.pathname === '/api/verify' || url.pathname === '/api/drivers')) {
+    // No respondWith: the browser's default network handling applies.
+    return;
+  }
+
+  // 1a2b) Admin panel HTML - network-only, NEVER cached (privileged UI).
+  // cleanUrls serves the panel at /admin, so match both the clean URL and
+  // the legacy .html path.
+  if (url.origin === self.location.origin &&
+      (url.pathname === '/admin' || url.pathname === '/admin.html')) {
     // No respondWith: the browser's default network handling applies.
     return;
   }

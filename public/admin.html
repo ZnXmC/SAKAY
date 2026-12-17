@@ -134,7 +134,22 @@ html[data-theme="dark"] .act-reject{background:rgba(180,40,30,.24);color:#ff8f81
     h.Accept = 'application/json';
     return h;
   }
-  function esc(s) { var d = document.createElement('div'); d.textContent = (s == null ? '' : String(s)); return d.innerHTML; }
+  function esc(s) {
+    // Escape every HTML-significant character, INCLUDING quotes, so values
+    // interpolated into attributes (value="…", data-…="…") cannot break out.
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  // Every authenticated GET/POST goes through this: a 401 (expired/revoked
+  // JWT) ends the session cleanly instead of leaving a broken admin screen.
+  function apiFetch(url, opts) {
+    return fetch(url, opts || {}).then(function (r) {
+      if (r.status === 401) { logout(true); return null; }
+      return r;
+    });
+  }
   function fmtDate(ts) {
     if (!ts) return '—';
     var d = new Date(ts);
@@ -186,8 +201,9 @@ html[data-theme="dark"] .act-reject{background:rgba(180,40,30,.24);color:#ff8f81
 
   /* ----- drivers pane (plate registry, unchanged behavior) ----- */
   function fetchDrivers() {
-    return fetch('/api/drivers', { headers: authHeaders() }).then(function (r) {
-      if (r.status === 401) { logout(); return null; }
+    return apiFetch('/api/drivers', { headers: authHeaders() }).then(function (r) {
+      if (!r) return null;
+      if (!r.ok) throw new Error('drivers HTTP ' + r.status);
       return r.json();
     });
   }
@@ -232,13 +248,16 @@ html[data-theme="dark"] .act-reject{background:rgba(180,40,30,.24);color:#ff8f81
       if (!data) return;
       allDrivers = data.drivers || [];
       renderDrivers($('search-input').value);
+    }).catch(function () {
+      $('stats').textContent = 'Could not load drivers. Check connection and tap Refresh.';
     });
   }
 
   /* ----- verifications pane ----- */
   function fetchItems() {
-    return fetch('/api/verify?pending=1', { headers: authHeaders() }).then(function (r) {
-      if (r.status === 401) { logout(); return null; }
+    return apiFetch('/api/verify?pending=1', { headers: authHeaders() }).then(function (r) {
+      if (!r) return null;
+      if (!r.ok) throw new Error('verify HTTP ' + r.status);
       return r.json();
     });
   }
@@ -247,6 +266,8 @@ html[data-theme="dark"] .act-reject{background:rgba(180,40,30,.24);color:#ff8f81
       if (!data) return;
       allItems = data.items || [];
       renderItems();
+    }).catch(function () {
+      $('verify-stats').textContent = 'Could not load verification requests. Check connection and tap Refresh.';
     });
   }
   function renderItems() {
@@ -278,9 +299,10 @@ html[data-theme="dark"] .act-reject{background:rgba(180,40,30,.24);color:#ff8f81
     var box = $('verify-detail');
     box.classList.remove('hidden');
     box.innerHTML = '<p class="stats">Loading…</p>';
-    fetch('/api/verify?uid=' + encodeURIComponent(uid), { headers: authHeaders() })
+    apiFetch('/api/verify?uid=' + encodeURIComponent(uid), { headers: authHeaders() })
       .then(function (r) {
-        if (r.status === 401) { logout(); return null; }
+        if (!r) return null;
+        if (!r.ok) throw new Error('detail HTTP ' + r.status);
         return r.json();
       }).then(function (j) {
         if (!j) return;
@@ -317,23 +339,42 @@ html[data-theme="dark"] .act-reject{background:rgba(180,40,30,.24);color:#ff8f81
         h += '</div>';
         box.innerHTML = h;
         box.scrollIntoView();
+      }).catch(function () {
+        box.innerHTML = '<p class="stats">Could not load this verification request. Tap Review again.</p>';
       });
   }
   function decide(uid, approve) {
     var noteEl = $('decide-note');
-    fetch('/api/verify', {
+    apiFetch('/api/verify', {
       method: 'POST',
       headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ action: 'decide', uid: uid, approve: approve, note: noteEl ? noteEl.value : '' })
-    }).then(function (r) { return r.json(); }).then(function () {
+    }).then(function (r) {
+      if (!r) return null;
+      if (!r.ok) throw new Error('decide HTTP ' + r.status);
+      return r.json();
+    }).then(function (j) {
+      if (!j) return;
       refreshVerify();
       reviewDetail(uid);
+    }).catch(function () {
+      $('verify-stats').textContent = 'Could not save the decision. Check connection and try again.';
     });
   }
-  function logout() {
+  function logout(skipServer) {
+    var old = token;
     token = '';
     dropToken();
     showLogin();
+    // User-initiated logout revokes admin JWTs server-side; a 401-driven
+    // local logout skips the request (the token is already rejected).
+    if (old && skipServer !== true) {
+      fetch('/api/accounts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + old },
+        body: JSON.stringify({ action: 'admin-logout' })
+      }).catch(function () {});
+    }
   }
 
   /* ----- wiring ----- */
@@ -341,7 +382,7 @@ html[data-theme="dark"] .act-reject{background:rgba(180,40,30,.24);color:#ff8f81
   if (token) {
     fetch('/api/verify?pending=1', { headers: authHeaders() }).then(function (r) {
       if (r.status === 200) showAdmin();
-      else showLogin();
+      else { dropToken(); showLogin(); }
     }).catch(function () { showLogin(); });
   }
   $('login-btn').addEventListener('click', doLogin);
@@ -363,9 +404,9 @@ html[data-theme="dark"] .act-reject{background:rgba(180,40,30,.24);color:#ff8f81
   });
 
   $('refresh-btn').addEventListener('click', refreshDrivers);
-  $('logout-btn').addEventListener('click', logout);
+  $('logout-btn').addEventListener('click', function () { logout(); });
   $('verify-refresh-btn').addEventListener('click', refreshVerify);
-  $('verify-logout-btn').addEventListener('click', logout);
+  $('verify-logout-btn').addEventListener('click', function () { logout(); });
   $('search-input').addEventListener('input', function () { renderDrivers(this.value); });
   $('verify-search').addEventListener('input', function () { renderItems(); });
 
@@ -378,11 +419,18 @@ html[data-theme="dark"] .act-reject{background:rgba(180,40,30,.24);color:#ff8f81
     var noteEl = document.querySelector('.note-input[data-plate="' + plate + '"]');
     var notes = noteEl ? noteEl.value : '';
     if (action === 'delete' && !confirm('Delete driver ' + plate + '?')) return;
-    fetch('/api/drivers', {
+    apiFetch('/api/drivers', {
       method: 'POST',
       headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ action: action, plate: plate, notes: notes })
-    }).then(function (r) { return r.json(); }).then(function () { refreshDrivers(); });
+    }).then(function (r) {
+      if (!r) return null;
+      if (!r.ok) throw new Error('driver action HTTP ' + r.status);
+      return r.json();
+    }).then(function (j) { if (j) refreshDrivers(); })
+      .catch(function () {
+        $('stats').textContent = 'Could not update that driver. Check connection and try again.';
+      });
   });
 
   $('verify-tbody').addEventListener('click', function (ev) {
@@ -399,9 +447,10 @@ html[data-theme="dark"] .act-reject{background:rgba(180,40,30,.24);color:#ff8f81
     if (doc) {
       var view = $('doc-view');
       view.innerHTML = '<p class="stats">Loading document…</p>';
-      fetch('/api/verify?doc=' + encodeURIComponent(doc), { headers: authHeaders() })
+      apiFetch('/api/verify?doc=' + encodeURIComponent(doc), { headers: authHeaders() })
         .then(function (r) {
-          if (r.status === 401) { logout(); return null; }
+          if (!r) return null;
+          if (!r.ok) throw new Error('doc HTTP ' + r.status);
           return r.json();
         }).then(function (j) {
           if (!j) return;
@@ -414,14 +463,18 @@ html[data-theme="dark"] .act-reject{background:rgba(180,40,30,.24);color:#ff8f81
     }
     var pfp = el.getAttribute('data-pfp');
     if (pfp) {
-      fetch('/api/accounts?u=' + encodeURIComponent(pfp), { headers: authHeaders() })
-        .then(function (r) { return r.json(); }).then(function (j) {
+      apiFetch('/api/accounts?u=' + encodeURIComponent(pfp), { headers: authHeaders() })
+        .then(function (r) {
+          if (!r) return null;
+          if (!r.ok) throw new Error('profile HTTP ' + r.status);
+          return r.json();
+        }).then(function (j) {
           var slot = $('pfp-slot');
           if (j && j.user && j.user.pfp && slot) {
             slot.innerHTML = '<img class="pfp-thumb" alt="Profile picture">';
             slot.querySelector('img').setAttribute('src', j.user.pfp);
           }
-        });
+        }).catch(function () { /* profile picture stays unloaded */ });
       return;
     }
     var dec = el.getAttribute('data-decide');

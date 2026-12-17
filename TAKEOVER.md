@@ -12,7 +12,7 @@
 
 **Sakay Cebu** — an inclusive, privacy-preserving, crowdsourced real-time transit & traffic **PWA for Metro Cebu**, built as the software artifact of a Grade 12 STEM research paper. Drivers/passengers opt-in to share live GPS probes; students see jeepney/bus positions and Heavy/Moderate/Flowing traffic. No fake data: the Philippines has no GTFS-Realtime feed, so the app crowdsources probes and uses Helsinki (HSL) + Netherlands (OVapi) keyless feeds as live international proof of the same pipeline.
 
-Deployed on **Vercel** as project `sakay` (`prj_OGPXc81DHNg5VDZRrmxLK9SMmvNO`, region `sin1`). Source is at build **v57** (`public/sw.js` `VERSION = 'sakay-v57'`) — note `SAKAY-PROJECT-DOSSIER.txt`'s changelog only reaches **v53**, so v54–v57 shipped after the dossier was last written.
+Deployed on **Vercel** as project `sakay` (`prj_OGPXc81DHNg5VDZRrmxLK9SMmvNO`, region `sin1`). Source is at build **v58** (`public/sw.js` `VERSION = 'sakay-v58'`) — note `SAKAY-PROJECT-DOSSIER.txt`'s changelog only reaches **v53**, so v54–v58 shipped after the dossier was last written.
 
 ## Mechanics (how it works)
 
@@ -22,7 +22,7 @@ Deployed on **Vercel** as project `sakay` (`prj_OGPXc81DHNg5VDZRrmxLK9SMmvNO`, r
   - `share.js` — crowd probe store. `POST /api/share` upserts one row per contributor (salted SHA-256 pseudonym, rotates every 5 min, 90 s expiry); `GET /api/share` returns all live probes. State lives in **Upstash Redis** (REST) with an in-memory 10 s fallback — serverless lambdas are stateless, Redis makes every user see every user.
   - `drivers.js` — pilot driver registry + PIN-gated verify/reject (verification does NOT gate live sharing — documented honest boundary).
   - `accounts.js` / `verify.js` / `_auth.js` / `_db.js` — opt-in identity layer: signup/login (scrypt), JWT sessions (`SAKAY_JWT_SECRET`), verification queue with on-device-downscaled document images stored as data URLs, account delete.
-- **PWA** — `public/sw.js`: offline-first, versioned shell (`sakay-v57`), map tiles stale-while-revalidate, `/api/share` **never** cached. Update banner when a new SW takes over.
+- **PWA** — `public/sw.js`: offline-first, versioned shell (`sakay-v58`), map tiles stale-while-revalidate, `/api/share` **never** cached. Update banner when a new SW takes over.
 - **Admin** — `public/admin.html`: username/password gated (`SAKAY_ADMIN_USER`/`SAKAY_ADMIN_PASS`), plate registry + verification queue.
 - **Tooling** — `tools/serve-local.js` (`npm start` → `http://127.0.0.1:8787`, mounts all `/api/*` locally), test suites (`tools/test.js`, `test-sw.js`, `test-accounts.js`, `test-tour.js`, `check-theme.js` — the last one is the regression-lock suite), `sim-share.js` (two-device antipode simulation), `bench.js`, `tools/research/` (Cebu geocoding, PH feed probes).
 
@@ -48,7 +48,7 @@ Deploy (needs a fresh Vercel token — see warnings): `npx vercel --yes --prod -
 ## Known state & next steps
 
 - All P0 bugs, P1 hardening and P2 dead-code items in the dossier were **fixed and verified** (see "VERIFICATION NOTE" + changelog rounds in `SAKAY-PROJECT-DOSSIER.txt`).
-- Every deploy bumps the version in **four places together**: `sw.js` `VERSION`, `index.html` `app.js?v=N`, `sw.js` `SHELL_ASSETS`, and the `check-theme.js` assertion.
+- Every deploy bumps the version in **four places together**: `sw.js` `VERSION`, `index.html` `/app.min.js?v=N`, `sw.js` `SHELL_ASSETS`, and the `check-theme.js` assertion.
 - Open threads from the dossier's UPGRADES section: U1 traffic pills honesty, U2 plan "last seen" as place names, U3 lock fixes into `check-theme.js`, U4 the verified-driver paragraph.
 - The real next milestone is the **Cebu pilot**: terminal-standby driver participation per the paper's Appendix A protocol (consent + confidentiality templates are in the research paper, not in this repo).
 - The research paper itself: `C:\Users\grimm\Desktop\MY WORKSPACE\Sakay_Cebu_Research_Paper.docx`. App data export: `C:\Users\grimm\Desktop\sakay.json` (6 MB), notes: `C:\Users\grimm\Desktop\sakay.txt`.
@@ -59,13 +59,13 @@ Deploy (needs a fresh Vercel token — see warnings): `npx vercel --yes --prod -
 Take over the SAKAY project in this directory (hidden-comet). The previous
 session's chat was lost to a database corruption, but the full project source
 is here. Read README.md and SAKAY-PROJECT-DOSSIER.txt first — the dossier has
-the full audit history and the deploy changelog (source is at v57, the dossier
-log ends at v53, so diff-read what v54-v57 changed).
+the full audit history and the deploy changelog (source is at v58, the dossier
+log ends at v53, so diff-read what v54-v58 changed).
 
 Project: Sakay Cebu, a crowdsourced transit/traffic PWA for Metro Cebu.
 Stack: vanilla ES5 frontend (public/), Vercel serverless (api/*.js), Upstash
 Redis, offline-first service worker. Version bump = 4 places together
-(sw.js VERSION, index.html app.js?v=N, sw.js SHELL_ASSETS, check-theme.js).
+(sw.js VERSION, index.html /app.min.js?v=N, sw.js SHELL_ASSETS, check-theme.js).
 
 Run locally: npm install && npm start -> http://127.0.0.1:8787. Tests: npm test.
 Deploy: npx vercel --prod (token must be freshly rotated - the old one is burned;

@@ -726,6 +726,10 @@
       var b = { token: it.token, role: it.role, lat: it.lat, lon: it.lon,
                 speedKph: it.speedKph, heading: it.heading };
       if (it.label) b.label = it.label;
+      // Preserve the opt-in account link so a replayed offline probe still
+      // carries its nickname/verified badge instead of silently downgrading
+      // to anonymous on the feed.
+      if (it.link) b.link = it.link;
       return fetchJSON('/api/share', 10000, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -3867,9 +3871,11 @@
       msg.textContent = 'Submitting...';
       msg.className = 'driver-reg-msg';
 
+      var regHeaders = { 'Content-Type': 'application/json' };
+      if (state.session && state.session.token) regHeaders.Authorization = 'Bearer ' + state.session.token;
       fetch('/api/drivers', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: regHeaders,
         body: JSON.stringify({ name: name.trim(), plate: plate.trim().toUpperCase(), phone: phone.trim() })
       }).then(function (r) { return r.json(); }).then(function (d) {
         submitBtn.disabled = false;
@@ -4028,7 +4034,7 @@
         cb(out);
       } catch (e) { cb(null); }
     };
-    img.onerror = function () { cb(null); };
+    img.onerror = function () { try { URL.revokeObjectURL(url); } catch (e) {} cb(null); };
     img.src = url;
   }
 
@@ -4126,6 +4132,9 @@
       } else {
         state.linkTok = '';
         state.linkExp = 0;
+        // 401 on action:link means the session expired/was revoked. Clear it
+        // so the UI honestly shows signed-out instead of retrying forever.
+        if (r.status === 401 && state.session && state.session.token) clearSession();
       }
       cb(state.linkTok || '');
     }).catch(function () { cb(''); });
@@ -4407,6 +4416,11 @@
           if (r.ok) {
             if (cur) cur.value = '';
             if (next) next.value = '';
+            // Server revokes older JWTs on password change and returns a
+            // fresh one; keep this device signed in with the new token.
+            if (r.body && r.body.token && r.body.user) {
+              saveSession(r.body.token, r.body.user, sessionRemembered());
+            } else clearSession();
             setMsg('ok', 'Password changed.');
           } else setMsg('err', (r.body && r.body.error) || 'Change failed.');
         }).catch(function () { setMsg('err', 'Network error. Try again.'); });
@@ -4414,7 +4428,16 @@
     var vb = $('set-verify-btn');
     if (vb) vb.addEventListener('click', openVerify);
     var lo = $('set-logout');
-    if (lo) lo.addEventListener('click', function () { clearSession(); setMsg('ok', 'Logged out. Sharing continues anonymously.'); });
+    if (lo) lo.addEventListener('click', function () {
+      // Ask the server to revoke this JWT before dropping the local copy;
+      // even if offline/expired, still sign out locally.
+      apiPost('/api/accounts', { action: 'logout' }, true)
+        .catch(function () {})
+        .then(function () {
+          clearSession();
+          setMsg('ok', 'Logged out. Sharing continues anonymously.');
+        });
+    });
     // Delete account: type password, tap twice (second tap within 10 s).
     var delBtn = $('set-delete');
     var delArmedAt = 0;
@@ -4469,7 +4492,11 @@
       } else if (slot && slot.parentNode) {
         slot.parentNode.removeChild(slot);
       }
-    }).catch(function () { /* picture stays unloaded; nick + role remain */ });
+    }).catch(function () {
+      // Picture stays unloaded; drop the "Loading picture…" placeholder so
+      // it does not sit there forever, while nick + role remain.
+      if (slot && slot.parentNode) slot.parentNode.removeChild(slot);
+    });
   }
   function fillPopupPfp(uid, slot) {
     var p = state.profiles[uid];
@@ -4509,9 +4536,9 @@
    * future report is diagnosable ("which version are you on?"). */
   function appVersion() {
     try {
-      var scripts = document.querySelectorAll('script[src*="app.js?v="]');
+      var scripts = document.querySelectorAll('script[src*="app.min.js?v="], script[src*="app.js?v="]');
       for (var i = 0; i < scripts.length; i++) {
-        var m = /app\.js\?v=(\d+)/.exec(scripts[i].getAttribute('src') || '');
+        var m = /app(?:\.min)?\.js\?v=(\d+)/.exec(scripts[i].getAttribute('src') || '');
         if (m) return 'v' + m[1];
       }
     } catch (e) { /* unknown build */ }

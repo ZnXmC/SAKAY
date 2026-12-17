@@ -13,21 +13,13 @@
 
 var auth = require('./_auth.js');
 var db = require('./_db.js');
+var utils = require('./_utils.js');
 
 var DOC_MAX = 256 * 1024;   // per-document data URL cap (downscaled client-side)
-var RATE = { hits: Object.create(null), last: 0 };
-function rateLimited(req, n) {
-  var ip = ((req.headers && req.headers['x-forwarded-for']) || '').split(',')[0].trim() || 'local';
-  var now = Date.now();
-  if (now - RATE.last > 60000) { RATE.hits = Object.create(null); RATE.last = now; }
-  RATE.hits[ip] = (RATE.hits[ip] || 0) + 1;
-  return RATE.hits[ip] > (n || 30);
-}
+var rateLimited = utils.makeRateLimiter(30, 'verify');
 
 function send(res, status, obj) {
-  res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  res.setHeader('Cache-Control', 'no-store');
-  res.status(status).json(obj);
+  return utils.sendJson(res, status, obj);
 }
 function sstr(v, max) { return String(v == null ? '' : v).trim().slice(0, max || 120); }
 function needDoc(docs, key) {
@@ -39,6 +31,7 @@ function needDoc(docs, key) {
 function createHandler(users, verifs) {
   var h = async function (req, res) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (!auth.requireConfigured(res)) return;
     var body = req.body;
     if (typeof body === 'string') {
       try { body = JSON.parse(body); } catch (e) { return send(res, 400, { error: 'invalid JSON body' }); }
@@ -50,7 +43,7 @@ function createHandler(users, verifs) {
 
     // ---------- admin reads ----------
     if (req.method === 'GET') {
-      var admin = auth.adminFromReq(req);
+      var admin = await auth.adminTokenFromReq(req, users);
       if (!admin) return send(res, 401, { error: 'admin login required' });
       if (q.pending === '1' || q.pending === 1 || q.all === '1' || q.all === 1) {
         var all = await verifs.all();
@@ -91,16 +84,16 @@ function createHandler(users, verifs) {
     if (!body || typeof body !== 'object') return send(res, 400, { error: 'body required' });
     var action = body.action;
     var sess = auth.userFromReq(req);
-    var adm = auth.adminFromReq(req);
+    var adm = await auth.adminTokenFromReq(req, users);
 
     // ---------- user: submit driver form ----------
     if (action === 'submit-driver') {
       if (!sess || sess.role !== 'driver') return send(res, 401, { error: 'driver login required' });
-      if (rateLimited(req)) return send(res, 429, { error: 'too many attempts; slow down' });
+      if (await rateLimited(req)) return send(res, 429, { error: 'too many attempts; slow down' });
       var me = await users.getUser(sess.uid);
-      if (!me) return send(res, 401, { error: 'account gone' });
-      var f = body.form || {};
-      var docs = body.docs || {};
+      if (!me || !auth.tokenMatches(sess, me)) return send(res, 401, { error: 'account gone' });
+      var f = (body.form && typeof body.form === 'object') ? body.form : {};
+      var docs = (body.docs && typeof body.docs === 'object') ? body.docs : {};
       var fullName = sstr(f.fullName, 80);
       var licenseNo = sstr(f.licenseNo, 30).toUpperCase().replace(/[^A-Z0-9-]/g, '');
       var pay = f.payment || {};
@@ -149,12 +142,12 @@ function createHandler(users, verifs) {
     // ---------- user: submit passenger verification ----------
     if (action === 'submit-passenger') {
       if (!sess || sess.role !== 'passenger') return send(res, 401, { error: 'passenger login required' });
-      if (rateLimited(req)) return send(res, 429, { error: 'too many attempts; slow down' });
+      if (await rateLimited(req)) return send(res, 429, { error: 'too many attempts; slow down' });
       var pm = await users.getUser(sess.uid);
-      if (!pm) return send(res, 401, { error: 'account gone' });
+      if (!pm || !auth.tokenMatches(sess, pm)) return send(res, 401, { error: 'account gone' });
       var method = body.method;
-      var pdocs = body.docs || {};
-      var payload = body.payload || {};
+      var pdocs = (body.docs && typeof body.docs === 'object') ? body.docs : {};
+      var payload = (body.payload && typeof body.payload === 'object') ? body.payload : {};
       var form, keys = [];
       if (method === 'school-id') {
         var e1 = needDoc(pdocs, 'schoolId');
@@ -213,7 +206,9 @@ function createHandler(users, verifs) {
     return send(res, 400, { error: 'unknown action' });
   };
   h.store = verifs;
-  return h;
+  var wrapped = utils.withErrorHandling(h);
+  wrapped.store = verifs;
+  return wrapped;
 }
 
 var handler = createHandler(db.users(), db.verifs());

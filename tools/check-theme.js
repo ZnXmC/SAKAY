@@ -3,7 +3,7 @@ var fs = require('fs');
 var html = fs.readFileSync('public/index.html', 'utf8');
 var app = fs.readFileSync('public/app.js', 'utf8');
 var sw = fs.readFileSync('public/sw.js', 'utf8');
-var audit = fs.readFileSync('public/audit.html', 'utf8');
+var audit = fs.readFileSync('tools/audit/audit.html', 'utf8');
 var admin = '';
 var drivers = '';
 try { admin = fs.readFileSync('public/admin.html', 'utf8'); } catch (e) {}
@@ -180,7 +180,7 @@ chk('traffic toggle wired', app.indexOf("wireSeg('traffic-seg'") !== -1);
 chk('traffic persisted', app.indexOf('sakay-traffic') !== -1);
 chk('traffic overlay respected', app.indexOf('if (!state.traffic)') !== -1);
 chk('escape collapses sheet', app.indexOf("'Escape'") !== -1 && app.indexOf("setSheet('peek')") !== -1);
-chk('sw precaches versioned app.js', sw.indexOf('/app.js?v=') !== -1);
+chk('sw precaches versioned app.min.js', sw.indexOf('/app.min.js?v=') !== -1);
 chk('sw precaches maskable icon', sw.indexOf('maskable-512.png') !== -1);
 chk('search has icon', html.indexOf('class="search-icon"') !== -1);
 chk('zoom bottom-right', app.indexOf("L.control.zoom({ position: 'bottomright' })") !== -1);
@@ -342,7 +342,7 @@ chk('drivers.js exists', drivers.indexOf('sakay:drivers') !== -1);
 chk('drivers.js: admin verify action', drivers.indexOf("action === 'approve'") !== -1);
 chk('drivers.js: PIN fallback kept', drivers.indexOf('x-admin-pin') !== -1);
 chk('drivers.js: accepts admin JWT', drivers.indexOf('student_admin') !== -1);
-chk('sw VERSION v57', sw.indexOf("sakay-v57") !== -1);
+chk('sw VERSION v58', sw.indexOf("sakay-v58") !== -1);
 
 // 32d) Sync-confusion fixes (the cross-device false alarms)
 chk('no fence copy in empty state', app.indexOf('sharing outside ') === -1);
@@ -500,7 +500,9 @@ chk('osm credit lives in settings, map corner clean', html.indexOf('map-credit-l
   html.indexOf('openstreetmap.org/copyright') !== -1 &&
   app.indexOf('attributionControl: false') !== -1);
 chk('scripts deferred for first paint', html.indexOf('<script defer src="vendor/leaflet.js">') !== -1 &&
-  html.indexOf('<script defer src="app.js?v=') !== -1);
+  html.indexOf('<script defer src="/app.min.js?v=') !== -1 &&
+  html.indexOf('/app.min.js?v=' + '58') !== -1 &&
+  sw.indexOf('/app.min.js?v=' + '58') !== -1);
 chk('traffic summary dirty-checked', app.indexOf('_lastTrafficHtml') !== -1);
 chk('freshness ticker dirty-checked', app.indexOf('_lastFreshTxt') !== -1);
 chk('counters dirty-checked', app.indexOf('_lastCount') !== -1);
