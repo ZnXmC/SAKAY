@@ -16,7 +16,7 @@ var auth = require('./_auth.js');
 // Process-singleton memory (local dev + tests). Resettable for tests.
 var MEM = {
   users: {}, unames: {}, emails: {}, display: {},
-  verifs: {}, docs: {}
+  verifs: {}, docs: {}, meta: {}
 };
 function resetMem() {
   Object.keys(MEM).forEach(function (k) { MEM[k] = {}; });
@@ -62,6 +62,11 @@ MemoryUsers.prototype.releaseEmail = function (e) { delete MEM.emails[e]; return
 MemoryUsers.prototype.setDisplay = function (uid, d) { MEM.display[uid] = d; return Promise.resolve(); };
 MemoryUsers.prototype.getDisplayMap = function () { return Promise.resolve(MEM.display); };
 MemoryUsers.prototype.getDisplay = function (uid) { return Promise.resolve(MEM.display[uid] || null); };
+MemoryUsers.prototype.getAdminTokenVersion = function () { return Promise.resolve(Number(MEM.meta.adminTokenVersion) || 0); };
+MemoryUsers.prototype.bumpAdminTokenVersion = function () {
+  MEM.meta.adminTokenVersion = (Number(MEM.meta.adminTokenVersion) || 0) + 1;
+  return Promise.resolve(MEM.meta.adminTokenVersion);
+};
 
 function RedisUsers() {}
 RedisUsers.prototype.getUser = function (uid) {
@@ -102,6 +107,12 @@ RedisUsers.prototype.getDisplayMap = function () {
 };
 RedisUsers.prototype.getDisplay = function (uid) {
   return rc().cmd(['HGET', auth.K.DISPLAY, uid]).then(jparse);
+};
+RedisUsers.prototype.getAdminTokenVersion = function () {
+  return rc().cmd(['HGET', auth.K.META, 'adminTokenVersion']).then(function (v) { return Number(v) || 0; });
+};
+RedisUsers.prototype.bumpAdminTokenVersion = function () {
+  return rc().cmd(['HINCRBY', auth.K.META, 'adminTokenVersion', 1]).then(function (v) { return Number(v) || 0; });
 };
 
 /* ---------------- verifications + docs ---------------- */

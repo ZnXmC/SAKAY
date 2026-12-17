@@ -30,16 +30,6 @@ var db = require('./_db.js');
 var utils = require('./_utils.js');
 
 var PFP_MAX = 64 * 1024;      // downscaled 128px JPEG data URL
-var RATE_N = 20;              // auth attempts per IP per minute
-var RATE = { hits: Object.create(null), last: 0 };
-
-function rateLimited(req) {
-  var ip = ((req.headers && req.headers['x-forwarded-for']) || '').split(',')[0].trim() || 'local';
-  var now = Date.now();
-  if (now - RATE.last > 60000) { RATE.hits = Object.create(null); RATE.last = now; }
-  RATE.hits[ip] = (RATE.hits[ip] || 0) + 1;
-  return RATE.hits[ip] > RATE_N;
-}
 
 function makeStore() { return db.users(); }
 var store = makeStore();
@@ -47,6 +37,13 @@ var store = makeStore();
 function send(res, status, obj) {
   return utils.sendJson(res, status, obj);
 }
+// Per-action buckets (Upstash-backed when configured, per-instance memory
+// fallback otherwise) so a burst on one action cannot lock out another.
+var adminLoginLimited = utils.makeRateLimiter(10, 'accounts-admin-login');
+var signupLimited = utils.makeRateLimiter(10, 'accounts-signup');
+var loginLimited = utils.makeRateLimiter(20, 'accounts-login');
+var passwordLimited = utils.makeRateLimiter(10, 'accounts-password');
+var deleteLimited = utils.makeRateLimiter(10, 'accounts-delete');
 // Fixed dummy hash so unknown-user logins still pay one scrypt cost — response
 // time no longer reveals whether a username/email exists.
 var DUMMY_HASH = auth.hashPassword('sakay-dummy-password-not-a-user');
@@ -64,12 +61,14 @@ function privateProfile(u) {
   return p;
 }
 function mintUserToken(u) {
-  return auth.jwtSign({ uid: u.uid, role: u.role, v: u.verified === 'approved' ? 1 : 0 }, 30 * 24 * 3600);
+  return auth.jwtSign({ uid: u.uid, role: u.role, v: u.verified === 'approved' ? 1 : 0,
+    tv: Number(u.tokenVersion) || 0 }, 30 * 24 * 3600);
 }
 
 function createHandler(s) {
   var h = async function (req, res) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (!auth.requireConfigured(res)) return;
     var body = req.body;
     if (typeof body === 'string') {
       try { body = JSON.parse(body); } catch (e) { return send(res, 400, { error: 'invalid JSON body' }); }
@@ -85,7 +84,7 @@ function createHandler(s) {
         var me = auth.userFromReq(req);
         if (!me) return send(res, 401, { error: 'login required' });
         var u = await s.getUser(me.uid);
-        if (!u) return send(res, 401, { error: 'account gone' });
+        if (!u || !auth.tokenMatches(me, u)) return send(res, 401, { error: 'session expired; log in again' });
         return send(res, 200, { ok: true, user: privateProfile(u) });
       }
       if (q.u) {
@@ -102,17 +101,26 @@ function createHandler(s) {
 
     // ---- admin login (hardcoded env credentials, never signed up) ----
     if (action === 'admin-login') {
-      if (rateLimited(req)) return send(res, 429, { error: 'too many attempts; slow down' });
+      if (await adminLoginLimited(req)) return send(res, 429, { error: 'too many attempts; slow down' });
       if (!auth.isAdminLogin(body.user, body.pass)) {
         return send(res, 401, { error: 'wrong username or password' });
       }
-      var token = auth.jwtSign({ role: 'student_admin' }, 12 * 3600);
+      var atv = await s.getAdminTokenVersion();
+      var token = auth.jwtSign({ role: 'student_admin', tv: Number(atv) || 0 }, 12 * 3600);
       return send(res, 200, { ok: true, token: token, role: 'student_admin' });
+    }
+
+    // ---- admin logout (revokes every previously issued admin token) ----
+    if (action === 'admin-logout') {
+      var ap = await auth.adminTokenFromReq(req, s);
+      if (!ap) return send(res, 401, { error: 'admin login required' });
+      await s.bumpAdminTokenVersion();
+      return send(res, 200, { ok: true });
     }
 
     // ---- signup (passenger or driver; auto-login on success) ----
     if (action === 'signup') {
-      if (rateLimited(req)) return send(res, 429, { error: 'too many attempts; slow down' });
+      if (await signupLimited(req)) return send(res, 429, { error: 'too many attempts; slow down' });
       var role = body.role;
       if (role !== 'driver' && role !== 'passenger') return send(res, 400, { error: 'role must be driver or passenger' });
       var username = auth.cleanUsername(body.username);
@@ -137,7 +145,7 @@ function createHandler(s) {
       }
       var user = { uid: id, username: username, email: email,
         passHash: auth.hashPassword(password), role: role, nick: nick,
-        pfp: pfp, verified: 'unverified',
+        pfp: pfp, verified: 'unverified', tokenVersion: 0,
         createdAt: Date.now() };
       try {
         await s.setUser(user);
@@ -153,7 +161,7 @@ function createHandler(s) {
 
     // ---- login (username OR email + password) ----
     if (action === 'login') {
-      if (rateLimited(req)) return send(res, 429, { error: 'too many attempts; slow down' });
+      if (await loginLimited(req)) return send(res, 429, { error: 'too many attempts; slow down' });
       var ident = String(body.id == null ? '' : body.id).trim();
       var pw = String(body.password == null ? '' : body.password);
       if (!ident || !pw) return send(res, 400, { error: 'username/email and password required' });
@@ -164,6 +172,7 @@ function createHandler(s) {
         var byEmail = await s.uidByEmail(ident.toLowerCase());
         if (byEmail) found = await s.getUser(byEmail);
       }
+      if (found && found.deleted) found = null;
       var pwOk = found
         ? auth.verifyPassword(pw, found.passHash)
         : auth.verifyPassword(pw, DUMMY_HASH);
@@ -179,11 +188,20 @@ function createHandler(s) {
     if (!sess) return send(res, 401, { error: 'login required' });
     var self = await s.getUser(sess.uid);
     if (!self) return send(res, 401, { error: 'account gone' });
+    if (!auth.tokenMatches(sess, self)) return send(res, 401, { error: 'session expired; log in again' });
 
     // ---- probe link token (10 min; client attaches it to share POSTs so
     // the server can stamp uid+nick onto that account's rows only) ----
     if (action === 'link') {
-      return send(res, 200, { ok: true, link: auth.jwtSign({ uid: self.uid, link: 1 }, 600) });
+      return send(res, 200, { ok: true, link: auth.jwtSign({ uid: self.uid, link: 1,
+        tv: Number(self.tokenVersion) || 0 }, 600) });
+    }
+
+    // ---- logout (revokes every JWT issued for this account) ----
+    if (action === 'logout') {
+      self.tokenVersion = (Number(self.tokenVersion) || 0) + 1;
+      await s.setUser(self);
+      return send(res, 200, { ok: true });
     }
 
     // ---- update profile (nickname, email, PFP; verification docs live
@@ -219,21 +237,24 @@ function createHandler(s) {
 
     // ---- change password (current password required) ----
     if (action === 'password') {
-      if (rateLimited(req)) return send(res, 429, { error: 'too many attempts; slow down' });
+      if (await passwordLimited(req)) return send(res, 429, { error: 'too many attempts; slow down' });
       var cur = String(body.current == null ? '' : body.current);
       var next = String(body.next == null ? '' : body.next);
       if (!auth.verifyPassword(cur, self.passHash)) return send(res, 401, { error: 'current password is wrong' });
       if (next.length < 8) return send(res, 400, { error: 'new password: at least 8 characters' });
       self.passHash = auth.hashPassword(next);
+      // Revoke every older JWT immediately; the caller gets a fresh token
+      // minted with the incremented version so this session continues.
+      self.tokenVersion = (Number(self.tokenVersion) || 0) + 1;
       await s.setUser(self);
-      return send(res, 200, { ok: true });
+      return send(res, 200, { ok: true, token: mintUserToken(self), user: privateProfile(self) });
     }
 
     // ---- delete account (password required; removes profile, indexes,
     // display row, verification + documents). Probes already
     // shared decay on their own within 90 s and were never linked by name.
     if (action === 'delete-account') {
-      if (rateLimited(req)) return send(res, 429, { error: 'too many attempts; slow down' });
+      if (await deleteLimited(req)) return send(res, 429, { error: 'too many attempts; slow down' });
       var dpw = String(body.password == null ? '' : body.password);
       if (!auth.verifyPassword(dpw, self.passHash)) return send(res, 401, { error: 'password is wrong' });
       await s.releaseName(String(self.username).toLowerCase());
@@ -243,6 +264,8 @@ function createHandler(s) {
       self.username = 'deleted'; self.email = 'deleted'; self.nick = 'deleted';
       self.pfp = ''; self.passHash = 'deleted';
       self.verified = 'rejected';
+      self.deleted = true;
+      self.tokenVersion = (Number(self.tokenVersion) || 0) + 1;
       await s.setUser(self);
       return send(res, 200, { ok: true });
     }

@@ -146,7 +146,7 @@ html[data-theme="dark"] .act-reject{background:rgba(180,40,30,.24);color:#ff8f81
   // JWT) ends the session cleanly instead of leaving a broken admin screen.
   function apiFetch(url, opts) {
     return fetch(url, opts || {}).then(function (r) {
-      if (r.status === 401) { logout(); return null; }
+      if (r.status === 401) { logout(true); return null; }
       return r;
     });
   }
@@ -361,10 +361,20 @@ html[data-theme="dark"] .act-reject{background:rgba(180,40,30,.24);color:#ff8f81
       $('verify-stats').textContent = 'Could not save the decision. Check connection and try again.';
     });
   }
-  function logout() {
+  function logout(skipServer) {
+    var old = token;
     token = '';
     dropToken();
     showLogin();
+    // User-initiated logout revokes admin JWTs server-side; a 401-driven
+    // local logout skips the request (the token is already rejected).
+    if (old && skipServer !== true) {
+      fetch('/api/accounts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + old },
+        body: JSON.stringify({ action: 'admin-logout' })
+      }).catch(function () {});
+    }
   }
 
   /* ----- wiring ----- */
@@ -394,9 +404,9 @@ html[data-theme="dark"] .act-reject{background:rgba(180,40,30,.24);color:#ff8f81
   });
 
   $('refresh-btn').addEventListener('click', refreshDrivers);
-  $('logout-btn').addEventListener('click', logout);
+  $('logout-btn').addEventListener('click', function () { logout(); });
   $('verify-refresh-btn').addEventListener('click', refreshVerify);
-  $('verify-logout-btn').addEventListener('click', logout);
+  $('verify-logout-btn').addEventListener('click', function () { logout(); });
   $('search-input').addEventListener('input', function () { renderDrivers(this.value); });
   $('verify-search').addEventListener('input', function () { renderItems(); });
 

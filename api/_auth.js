@@ -15,12 +15,31 @@
 var crypto = require('crypto');
 var utils = require('./_utils.js');
 
-var JWT_SECRET = process.env.SAKAY_JWT_SECRET || 'sakay-dev-only-secret';
-var ADMIN_USER = process.env.SAKAY_ADMIN_USER || 'admin';
-var ADMIN_PASS = process.env.SAKAY_ADMIN_PASS || 'admin123';
+// Fail closed in production: never fall back to built-in credentials or a
+// hardcoded JWT secret when VERCEL_ENV/NODE_ENV says production. Local dev
+// and the test suite (NODE_ENV unset or 'test') keep the loud dev fallbacks.
+var IS_PRODUCTION = process.env.VERCEL_ENV === 'production' || process.env.NODE_ENV === 'production';
+var MISSING_SECRETS = [];
+if (!process.env.SAKAY_JWT_SECRET) MISSING_SECRETS.push('SAKAY_JWT_SECRET');
+if (!process.env.SAKAY_ADMIN_USER) MISSING_SECRETS.push('SAKAY_ADMIN_USER');
+if (!process.env.SAKAY_ADMIN_PASS) MISSING_SECRETS.push('SAKAY_ADMIN_PASS');
+if (!process.env.SAKAY_ADMIN_PIN) MISSING_SECRETS.push('SAKAY_ADMIN_PIN');
+var CONFIG_ERROR = (IS_PRODUCTION && MISSING_SECRETS.length)
+  ? ('missing required production env vars: ' + MISSING_SECRETS.join(', '))
+  : '';
+var JWT_SECRET = process.env.SAKAY_JWT_SECRET || (IS_PRODUCTION ? '' : 'sakay-dev-only-secret');
+var ADMIN_USER = process.env.SAKAY_ADMIN_USER || (IS_PRODUCTION ? '' : 'admin');
+var ADMIN_PASS = process.env.SAKAY_ADMIN_PASS || (IS_PRODUCTION ? '' : 'admin123');
+var ADMIN_PIN = process.env.SAKAY_ADMIN_PIN || (IS_PRODUCTION ? '' : '1234');
 var ADMIN_CONFIGURED = !!(process.env.SAKAY_ADMIN_USER && process.env.SAKAY_ADMIN_PASS);
-if (!process.env.SAKAY_JWT_SECRET || !ADMIN_CONFIGURED) {
-  console.warn('sakay-auth: using dev fallback credentials/secrets — set SAKAY_ADMIN_USER, SAKAY_ADMIN_PASS, SAKAY_JWT_SECRET in prod');
+var JWT_READY = !!process.env.SAKAY_JWT_SECRET || !IS_PRODUCTION;
+var ADMIN_READY = ADMIN_CONFIGURED || !IS_PRODUCTION;
+var PIN_READY = !!process.env.SAKAY_ADMIN_PIN || !IS_PRODUCTION;
+var AUTH_READY = JWT_READY && ADMIN_READY && PIN_READY && !CONFIG_ERROR;
+if (CONFIG_ERROR) {
+  console.error('sakay-auth: FATAL production configuration error — ' + CONFIG_ERROR + '. Refusing dev fallback credentials/secrets/PIN.');
+} else if (!process.env.SAKAY_JWT_SECRET || !ADMIN_CONFIGURED || !process.env.SAKAY_ADMIN_PIN) {
+  console.warn('sakay-auth: using dev fallback credentials/secrets/PIN — set SAKAY_ADMIN_USER, SAKAY_ADMIN_PASS, SAKAY_ADMIN_PIN, SAKAY_JWT_SECRET in prod');
 }
 
 // Redis key namespaces (shared by accounts.js / verify.js / share.js).
@@ -30,7 +49,8 @@ var K = {
   EMAILS: 'sakay:emails',     // hash lower(email) -> uid
   DISPLAY: 'sakay:display',   // hash uid -> {nick,v} (joined into the live feed)
   VERIFS: 'sakay:verifs',   // hash uid -> verification record JSON
-  DOCS: 'sakay:docs'         // hash uid:key -> image data URL (fetched one at a time)
+  DOCS: 'sakay:docs',        // hash uid:key -> image data URL (fetched one at a time)
+  META: 'sakay:meta'          // hash meta field -> scalar (admin token version)
 };
 
 function b64url(buf) {
@@ -43,6 +63,7 @@ function unb64url(s) {
 }
 
 function jwtSign(payload, expSec) {
+  if (!JWT_SECRET) throw new Error('AUTH_NOT_CONFIGURED');
   var header = b64url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
   var body = b64url(JSON.stringify(Object.assign({}, payload, { exp: Math.floor(Date.now() / 1000) + expSec })));
   var sig = b64url(crypto.createHmac('sha256', JWT_SECRET).update(header + '.' + body).digest());
@@ -50,6 +71,7 @@ function jwtSign(payload, expSec) {
 }
 function jwtVerify(token) {
   try {
+    if (!JWT_SECRET) return null;
     if (typeof token !== 'string') return null;
     var parts = token.split('.');
     if (parts.length !== 3) return null;
@@ -59,6 +81,27 @@ function jwtVerify(token) {
     var payload = JSON.parse(unb64url(parts[1]).toString('utf8'));
     if (!payload || typeof payload.exp !== 'number' || payload.exp < Math.floor(Date.now() / 1000)) return null;
     return payload;
+  } catch (e) { return null; }
+}
+
+// Revocation: every user record carries tokenVersion (default 0) and every
+// admin token carries tv = the shared admin token version. A mismatch means
+// the token was revoked (password change / logout / delete / admin logout).
+function tokenMatches(payload, rec) {
+  if (!payload || !rec || rec.deleted) return false;
+  return (Number(payload.tv) || 0) === (Number(rec.tokenVersion) || 0);
+}
+
+// Async admin check: signature + exp + current shared admin token version.
+// Optional usersStore lets callers/tests pass their handler's store.
+async function adminTokenFromReq(req, usersStore) {
+  var p = jwtVerify(bearerToken(req));
+  if (!p || p.role !== 'student_admin') return null;
+  try {
+    var dbm = require('./_db.js');
+    var tv = await (usersStore || dbm.users()).getAdminTokenVersion();
+    if ((Number(p.tv) || 0) !== (Number(tv) || 0)) return null;
+    return p;
   } catch (e) { return null; }
 }
 
@@ -72,17 +115,25 @@ function userFromReq(req) {
   if (!p || !p.uid || (p.role !== 'driver' && p.role !== 'passenger')) return null;
   return p;
 }
-function adminFromReq(req) {
-  var p = jwtVerify(bearerToken(req));
-  if (!p || p.role !== 'student_admin') return null;
-  return p;
+// Backwards-compatible alias: always performs the revocation-aware check.
+async function adminFromReq(req, usersStore) {
+  return adminTokenFromReq(req, usersStore);
 }
 function isAdminLogin(user, pass) {
+  if (!AUTH_READY || !ADMIN_READY || !ADMIN_USER || !ADMIN_PASS) return false;
   // Hash-then-timingSafeEqual: constant time, length never leaks (was
   // short-circuiting on mismatched lengths before comparing).
   var userOk = utils.safeEqual(String(user || ''), String(ADMIN_USER));
   var passOk = utils.safeEqual(String(pass || ''), String(ADMIN_PASS));
   return userOk && passOk;
+}
+
+// Fail closed with a generic JSON response when production secrets are
+// missing. Other endpoints call this before doing any auth work.
+function requireConfigured(res) {
+  if (AUTH_READY) return true;
+  utils.sendJson(res, 503, { error: 'service unavailable' });
+  return false;
 }
 
 // scrypt password hashing. Stored format:
@@ -147,13 +198,20 @@ function validImageURL(s, maxBytes) {
 module.exports = {
   K: K,
   JWT_SECRET: JWT_SECRET,
+  IS_PRODUCTION: IS_PRODUCTION,
+  CONFIG_ERROR: CONFIG_ERROR,
+  AUTH_READY: AUTH_READY,
   ADMIN_CONFIGURED: ADMIN_CONFIGURED,
+  ADMIN_PIN: ADMIN_PIN,
   jwtSign: jwtSign,
   jwtVerify: jwtVerify,
   bearerToken: bearerToken,
   userFromReq: userFromReq,
   adminFromReq: adminFromReq,
+  adminTokenFromReq: adminTokenFromReq,
+  tokenMatches: tokenMatches,
   isAdminLogin: isAdminLogin,
+  requireConfigured: requireConfigured,
   hashPassword: hashPassword,
   verifyPassword: verifyPassword,
   makeRedis: makeRedis,

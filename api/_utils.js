@@ -115,19 +115,74 @@ async function readJsonBody(req, maxBytes = 64 * 1024) {
 }
 
 /**
- * Simple per-instance, per-IP rate limiter (fixed 60 s window).
- * Returns a function (req) => true when the caller should be throttled (429).
- * A speed bump on serverless; not a distributed wall.
+ * Upstash Redis pipeline helper (body-style REST API, same as share.js).
+ * Posts [[cmd, ...args], ...] to <url>/pipeline and normalizes results.
  */
-function makeRateLimiter(maxPerMin) {
+async function upstashPipeline(url, token, cmds) {
+  const res = await fetch(String(url).replace(/\/+$/, '') + '/pipeline', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: JSON.stringify(cmds),
+    signal: (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(5000) : undefined,
+  });
+  if (!res || !res.ok) throw new Error('upstash HTTP ' + (res && res.status));
+  const raw = await res.json();
+  if (!Array.isArray(raw)) throw new Error('upstash bad pipeline response');
+  return raw.map(function (item) {
+    if (item && typeof item === 'object' && !Array.isArray(item)) {
+      if (item.error) throw new Error(String(item.error));
+      if ('result' in item) return item.result;
+    }
+    return item;
+  });
+}
+
+function redisRateConfigured() {
+  return !!(process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN);
+}
+
+/**
+ * Per-IP fixed-window rate limiter (60 s).
+ *
+ * When Upstash Redis env vars are configured, each bucket is an atomic
+ * Upstash counter: INCR <key> + EXPIRE <key> 90 in one pipeline call. This
+ * makes limits shared across every serverless instance. If Redis is
+ * unreachable (or env vars are absent — local dev/tests), it falls back to a
+ * per-instance in-memory counter so the API keeps working.
+ *
+ * Returns an async function (req) => true when the caller must be throttled.
+ * `bucket` namespaces different endpoints so their counters never collide.
+ */
+function makeRateLimiter(maxPerMin, bucket) {
+  const safeBucket = String(bucket || 'default').replace(/[^a-z0-9_-]/gi, '').slice(0, 24) || 'default';
   const state = { hits: Object.create(null), last: 0 };
-  return function rateLimited(req) {
-    const rawIp = ((req.headers && req.headers['x-forwarded-for']) || '').split(',')[0].trim();
-    const ip = rawIp.slice(0, 64) || 'local';
+  function memoryLimited(ip) {
     const now = Date.now();
     if (now - state.last > 60000) { state.hits = Object.create(null); state.last = now; }
     state.hits[ip] = (state.hits[ip] || 0) + 1;
     return state.hits[ip] > maxPerMin;
+  }
+  return async function rateLimited(req) {
+    const rawIp = ((req.headers && req.headers['x-forwarded-for']) || '').split(',')[0].trim();
+    const ip = rawIp.slice(0, 64) || 'local';
+    if (redisRateConfigured()) {
+      try {
+        const windowId = Math.floor(Date.now() / 60000);
+        const key = 'sakay:rl:' + safeBucket + ':' + ip + ':' + windowId;
+        const out = await upstashPipeline(
+          process.env.UPSTASH_REDIS_REST_URL,
+          process.env.UPSTASH_REDIS_REST_TOKEN,
+          [['INCR', key], ['EXPIRE', key, '90']]
+        );
+        const count = Number(out[0]);
+        if (!isFinite(count)) throw new Error('upstash non-numeric INCR result');
+        return count > maxPerMin;
+      } catch (e) {
+        // Redis outage/quota: degrade to per-instance memory limiter.
+        console.error('sakay: rate limiter redis fallback (' + safeBucket + '):', e && e.message ? e.message : e);
+      }
+    }
+    return memoryLimited(ip);
   };
 }
 

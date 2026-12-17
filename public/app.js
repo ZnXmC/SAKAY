@@ -3871,9 +3871,11 @@
       msg.textContent = 'Submitting...';
       msg.className = 'driver-reg-msg';
 
+      var regHeaders = { 'Content-Type': 'application/json' };
+      if (state.session && state.session.token) regHeaders.Authorization = 'Bearer ' + state.session.token;
       fetch('/api/drivers', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: regHeaders,
         body: JSON.stringify({ name: name.trim(), plate: plate.trim().toUpperCase(), phone: phone.trim() })
       }).then(function (r) { return r.json(); }).then(function (d) {
         submitBtn.disabled = false;
@@ -4414,6 +4416,11 @@
           if (r.ok) {
             if (cur) cur.value = '';
             if (next) next.value = '';
+            // Server revokes older JWTs on password change and returns a
+            // fresh one; keep this device signed in with the new token.
+            if (r.body && r.body.token && r.body.user) {
+              saveSession(r.body.token, r.body.user, sessionRemembered());
+            } else clearSession();
             setMsg('ok', 'Password changed.');
           } else setMsg('err', (r.body && r.body.error) || 'Change failed.');
         }).catch(function () { setMsg('err', 'Network error. Try again.'); });
@@ -4421,7 +4428,16 @@
     var vb = $('set-verify-btn');
     if (vb) vb.addEventListener('click', openVerify);
     var lo = $('set-logout');
-    if (lo) lo.addEventListener('click', function () { clearSession(); setMsg('ok', 'Logged out. Sharing continues anonymously.'); });
+    if (lo) lo.addEventListener('click', function () {
+      // Ask the server to revoke this JWT before dropping the local copy;
+      // even if offline/expired, still sign out locally.
+      apiPost('/api/accounts', { action: 'logout' }, true)
+        .catch(function () {})
+        .then(function () {
+          clearSession();
+          setMsg('ok', 'Logged out. Sharing continues anonymously.');
+        });
+    });
     // Delete account: type password, tap twice (second tap within 10 s).
     var delBtn = $('set-delete');
     var delArmedAt = 0;
@@ -4520,9 +4536,9 @@
    * future report is diagnosable ("which version are you on?"). */
   function appVersion() {
     try {
-      var scripts = document.querySelectorAll('script[src*="app.js?v="]');
+      var scripts = document.querySelectorAll('script[src*="app.min.js?v="], script[src*="app.js?v="]');
       for (var i = 0; i < scripts.length; i++) {
-        var m = /app\.js\?v=(\d+)/.exec(scripts[i].getAttribute('src') || '');
+        var m = /app(?:\.min)?\.js\?v=(\d+)/.exec(scripts[i].getAttribute('src') || '');
         if (m) return 'v' + m[1];
       }
     } catch (e) { /* unknown build */ }

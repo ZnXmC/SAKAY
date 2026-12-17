@@ -407,7 +407,7 @@ function send(res, status, obj, cache) {
 // Real clients POST at most ~1 per 2.5 s (24/min); 60/min leaves headroom
 // for two tabs on one IP while stopping hammer loops. (Per-instance on
 // serverless, so it is a speed bump, not a wall — the quota survives.)
-var rateLimited = utils.makeRateLimiter(60);
+var rateLimited = utils.makeRateLimiter(60, 'share');
 
 function createHandler(store) {
   var h = async function (req, res) {
@@ -415,7 +415,7 @@ function createHandler(store) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
 
     if (req.method === 'POST') {
-      if (rateLimited(req)) return send(res, 429, { error: 'too many reports; slow down' });
+      if (await rateLimited(req)) return send(res, 429, { error: 'too many reports; slow down' });
       // Parse JSON body (Vercel gives req.body parsed; local server gives raw)
       var body = req.body;
       // sendBeacon posts text/plain: Vercel leaves it a STRING — parse it
@@ -456,8 +456,9 @@ function createHandler(store) {
 
       // Resolve the account link (anonymous fallback on any failure).
       var linkUid = '';
+      var lp = null;
       if (v.link) {
-        var lp = auth.jwtVerify(v.link);
+        lp = auth.jwtVerify(v.link);
         if (lp && lp.link === 1 && typeof lp.uid === 'string') linkUid = lp.uid.slice(0, 40);
       }
       // Stamp nickname + verified badge AT WRITE TIME from the account's
@@ -472,8 +473,15 @@ function createHandler(store) {
       var linkV = 0;
       if (linkUid && db) {
         try {
-          var dd = await db.users().getDisplay(linkUid);
-          if (dd) { linkNick = String(dd.nick || ''); linkV = dd.v ? 1 : 0; }
+          // Revoked link tokens (logout/password change/delete bumps the
+          // account's tokenVersion) fall back to anonymous.
+          var lu = await db.users().getUser(linkUid);
+          if (!lu || !auth.tokenMatches(lp, lu)) {
+            linkUid = '';
+          } else {
+            var dd = await db.users().getDisplay(linkUid);
+            if (dd) { linkNick = String(dd.nick || ''); linkV = dd.v ? 1 : 0; }
+          }
         } catch (e) { /* anonymous-looking until the next post */ }
       }
       var probe = {

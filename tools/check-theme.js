@@ -180,7 +180,7 @@ chk('traffic toggle wired', app.indexOf("wireSeg('traffic-seg'") !== -1);
 chk('traffic persisted', app.indexOf('sakay-traffic') !== -1);
 chk('traffic overlay respected', app.indexOf('if (!state.traffic)') !== -1);
 chk('escape collapses sheet', app.indexOf("'Escape'") !== -1 && app.indexOf("setSheet('peek')") !== -1);
-chk('sw precaches versioned app.js', sw.indexOf('/app.js?v=') !== -1);
+chk('sw precaches versioned app.min.js', sw.indexOf('/app.min.js?v=') !== -1);
 chk('sw precaches maskable icon', sw.indexOf('maskable-512.png') !== -1);
 chk('search has icon', html.indexOf('class="search-icon"') !== -1);
 chk('zoom bottom-right', app.indexOf("L.control.zoom({ position: 'bottomright' })") !== -1);
@@ -500,7 +500,9 @@ chk('osm credit lives in settings, map corner clean', html.indexOf('map-credit-l
   html.indexOf('openstreetmap.org/copyright') !== -1 &&
   app.indexOf('attributionControl: false') !== -1);
 chk('scripts deferred for first paint', html.indexOf('<script defer src="vendor/leaflet.js">') !== -1 &&
-  html.indexOf('<script defer src="app.js?v=') !== -1);
+  html.indexOf('<script defer src="/app.min.js?v=') !== -1 &&
+  html.indexOf('/app.min.js?v=' + '57') !== -1 &&
+  sw.indexOf('/app.min.js?v=' + '57') !== -1);
 chk('traffic summary dirty-checked', app.indexOf('_lastTrafficHtml') !== -1);
 chk('freshness ticker dirty-checked', app.indexOf('_lastFreshTxt') !== -1);
 chk('counters dirty-checked', app.indexOf('_lastCount') !== -1);

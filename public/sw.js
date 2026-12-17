@@ -19,13 +19,13 @@ var DATA_CACHE = VERSION + '-data';
 var MAX_TILES = 1000;
 var MAX_DATA = 12;
 
-// NOTE: keep '/app.js?v=N' in sync with the script tag in index.html — the
+// NOTE: keep '/app.min.js?v=N' in sync with the script tag in index.html — the
 // page requests the versioned URL, and only an exact-match entry makes the
 // precache hit (query strings are part of the cache key).
 var SHELL_ASSETS = [
   '/',
   '/index.html',
-  '/app.js?v=57',
+  '/app.min.js?v=57',
   '/vendor/leaflet.js',
   '/vendor/leaflet.css',
   '/manifest.webmanifest',

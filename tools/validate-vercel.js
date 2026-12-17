@@ -16,7 +16,7 @@ if (schemaPath) {
   props = schema.properties ? Object.keys(schema.properties) : [];
 } else {
   console.log('no schema file given — running structural checks only');
-  props = ['outputDirectory', 'cleanUrls', 'headers', 'trailingSlash', 'regions'];
+  props = ['outputDirectory', 'cleanUrls', 'headers', 'trailingSlash', 'regions', 'buildCommand'];
 }
 console.log('official schema properties:', props.length);
 
