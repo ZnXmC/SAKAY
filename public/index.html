@@ -1,0 +1,1798 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sakay Cebu · Live Transit &amp; Traffic (Smart Mobility for All)</title>
+<meta name="description" content="See nearby jeeps, buses and traffic in Cebu · crowdsourced by drivers and commuters. Share your location while travelling to help others; your privacy is protected.">
+<meta name="theme-color" content="#ffffff" id="theme-color-meta">
+<meta name="color-scheme" content="light dark">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://tile.openstreetmap.org" crossorigin>
+<link rel="preconnect" href="https://nominatim.openstreetmap.org" crossorigin>
+<link rel="stylesheet" href="vendor/leaflet.css">
+<script>
+// Apply the resolved theme BEFORE first paint so the first paint is already
+// the right theme. Preference: 'light' | 'dark' | 'auto' (default LIGHT:
+// the screen is white unless the user picks Dark or Auto in Settings).
+// The attribute holds the RESOLVED theme; the status-bar tint meta is kept
+// in sync here too (single source of truth).
+(function () {
+  try {
+    var pref = localStorage.getItem('sakay-theme') || 'light';
+    var dark = pref === 'dark' ||
+      (pref === 'auto' && window.matchMedia &&
+        matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    var m = document.querySelector('meta[name="theme-color"]');
+    if (m) m.setAttribute('content', dark ? '#0b0f16' : '#ffffff');
+  } catch (e) { /* private mode: stay light */ }
+})();
+</script>
+<style>
+:root {
+  --bg: #f3f4f7;
+  --panel: rgba(255,255,255,.72);
+  --panel-solid: #ffffff;
+  --surface: rgba(247,248,250,.86);
+  --surface-solid: #f7f8fa;
+  --card: #ffffff;
+  --ink: #171a21;
+  --muted: #5d6470;
+  --brand: #1557d0;
+  --brand-ink: #ffffff;
+  --navy: #101826;
+  --share: #0e7a44;
+  --stop: #c5321f;
+  --accent: #e8712b;
+  --demo: #5b3fa8;
+  --good: #0e7a44;
+  --warn: #96601a;
+  --bad: #b3261e;
+  --line: rgba(15,20,35,.09);
+  --line-solid: #e4e7ec;
+  --line-strong: #c9d0d9;
+  --chip: rgba(15,20,35,.05);
+  --chip-solid: #f0f2f5;
+  --glass: rgba(255,255,255,.72);
+  --glass-line: rgba(255,255,255,.6);
+  --scrim: rgba(15,20,35,.45);
+  --focus: #1557d0;
+  --radius: 16px;
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-t: env(safe-area-inset-top, 0px);
+  --shadow: 0 2px 10px rgba(15,20,35,.10);
+  --shadow-lg: 0 12px 36px rgba(15,20,35,.18);
+  --blur: 16px;
+  --blur-panel: 20px;
+  --sat: saturate(1.15);
+}
+html[data-theme="dark"] {
+  --bg: #0b0f16;
+  --panel: rgba(30,36,49,.72);
+  --panel-solid: #151a24;
+  --surface: rgba(34,41,55,.60);
+  --surface-solid: #1c222e;
+  --card: rgba(30,36,49,.9);
+  --ink: #eef1f6;
+  --muted: #9aa5b5;
+  --brand: #6f9ef5;
+  --brand-ink: #0b0f16;
+  --navy: #0b0f16;
+  --share: #3ecf8e;
+  --stop: #f46d5d;
+  --accent: #f0975c;
+  --demo: #a08bea;
+  --good: #3ecf8e;
+  --warn: #e5b76a;
+  --bad: #f46d5d;
+  --line: rgba(238,241,246,.10);
+  --line-solid: #2a3140;
+  --line-strong: #3a4356;
+  --chip: rgba(238,241,246,.08);
+  --chip-solid: #232a37;
+  --glass: rgba(30,36,49,.66);
+  --glass-line: rgba(238,241,246,.14);
+  --scrim: rgba(0,0,0,.6);
+  --focus: #6f9ef5;
+  --shadow: 0 2px 10px rgba(0,0,0,.30);
+  --shadow-lg: 0 12px 36px rgba(0,0,0,.42);
+}
+/* Dark map: single OSM tiles recolored via CSS filter (no CARTO dependency).
+   will-change hints the compositor to promote this to its own GPU layer so
+   the heavy filter isn't re-applied to unrelated elements during pan/zoom. */
+html[data-theme="dark"] .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) brightness(.9) contrast(.95) saturate(.5);
+  will-change: filter;
+}
+* { box-sizing: border-box; }
+/* Generic hide utility: every overlay, banner, error box and collapsible
+   section toggles the .hidden CLASS (not the attribute), and this is the
+   only rule that honors it. The opening route picker keeps its own
+   animated variant (.route-selector.hidden), so it is excluded here —
+   without this rule, hidden-class elements render visibly (unclosable
+   modals, always-on banners, empty pink/green alert bars). */
+.hidden:not(.route-selector) { display: none !important; }
+html, body { height: 100%; }
+body {
+  margin: 0; height: 100%;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 16px; line-height: 1.5;
+  overscroll-behavior: none;
+  -webkit-font-smoothing: antialiased;
+}
+/* Document scroll lock: the app is a fixed-overlay experience; the document
+   itself must never scroll (the blank area users could drag beneath the
+   sheet on mobile). Scrolling happens ONLY inside .scrollable regions. */
+html { overscroll-behavior: none; }
+html, body { overflow: hidden; }
+.scrollable { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+/* Every inner scroller gets contain so a scroll chain never escapes. */
+#vehicle-list, .search-results, .corridor-strip, .settings-rows { overscroll-behavior: contain; }
+
+/* ---------- layout (desktop: full-bleed map + FLOATING panel) ---------- */
+.app { display: block; height: 100%; position: relative; }
+/* Map runs edge-to-edge under everything; the panel floats over it.
+   Longhand first: `inset` is unknown to pre-2020 engines, which then
+   still get a full-bleed map from top/right/bottom/left. */
+.map-wrap { position: absolute; top: 0; right: 0; bottom: 0; left: 0; inset: 0; min-width: 0; }
+#map { position: absolute; top: 0; right: 0; bottom: 0; left: 0; inset: 0; }
+.leaflet-container { background: #e8eaed; }
+html[data-theme="dark"] .leaflet-container { background: #202124; }
+
+/* ---------- sheet-body (scrollable wrapper inside the panel) ---------- */
+/* Desktop: flex column so vehicle-list can fill remaining space. The
+   fixed sections never shrink; only the vehicle list scrolls. */
+.sheet-body {
+  display: flex; flex-direction: column; flex: 1; min-height: 0;
+  overflow: hidden;
+}
+.sheet-body > .contrib-bar,
+.sheet-body > .contrib-note,
+.sheet-body > .settings-panel,
+.sheet-body > .controls,
+.sheet-body > .corridor-strip,
+.sheet-body > .traffic-summary,
+.sheet-body > .plans-section {
+  flex: none;
+}
+.brand-bar, .statusbar, .sheet-handle { flex: none; }
+/* Mobile: the sheet-body is the ONLY scroll zone inside the bottom sheet.
+   brand-bar + statusbar stay fixed in the peek tray; everything below
+   scrolls inside this wrapper. */
+@media (max-width: 860px) and (min-height: 501px) {
+  .sheet-body {
+    display: flex; flex-direction: column;
+    flex: 1; overflow-y: auto; overflow-x: hidden;
+    overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+    min-height: 0;
+  }
+  #vehicle-list { overflow: visible; flex: none; }
+}
+
+/* Google-Maps-style floating panel: rounded on ALL corners, big soft
+   elevation, detached from the viewport edges — map visible around it.
+   Liquid glass: ONE blur, ONE top-edge highlight, ONE soft shadow (never
+   stacked effects). @supports fallback below keeps text readable where
+   backdrop-filter is unavailable (old browsers, some WebViews). */
+.panel {
+  position: absolute; top: 14px; right: 14px; bottom: 14px;
+  width: 400px; min-width: 340px; max-width: 480px;
+  display: flex; flex-direction: column;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: 0 16px 40px rgba(15,20,35,.16);
+  z-index: 1200;
+  overflow: hidden;
+}
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .panel {
+    background: var(--panel);
+    -webkit-backdrop-filter: blur(var(--blur-panel)) saturate(var(--sat));
+    backdrop-filter: blur(var(--blur-panel)) saturate(var(--sat));
+    /* Single clean top-edge highlight: the one cue that sells the glass. */
+    border-top: 1px solid var(--glass-line);
+  }
+  .panel .brand-bar { backdrop-filter: none; -webkit-backdrop-filter: none; }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .panel { background: var(--panel-solid); }
+}
+/* Keep controls inside the visible map zone (left of the panel): zoom stack
+   bottom-right, attribution bottom-left, locate floats above the zoom. */
+.leaflet-bottom.leaflet-right { right: calc(14px + 400px + 12px); left: auto; bottom: 24px; }
+.leaflet-bottom.leaflet-left { left: 14px; bottom: 12px; }
+/* Maps-style zoom: one rounded stack, 40px touch targets, theme-aware. */
+.leaflet-bar { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; box-shadow: var(--shadow); }
+.leaflet-bar a { width: 40px; height: 40px; line-height: 40px; font-size: 20px; color: var(--ink); background: var(--card); border: none; }
+.leaflet-bar a:first-child { border-bottom: 1px solid var(--line); }
+.leaflet-bar a:hover { filter: brightness(.96); }
+.leaflet-bar a.leaflet-disabled { opacity: .45; }
+.leaflet-bar a:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
+
+.sheet-handle {
+  display: none; width: 100%; border: none; background: transparent;
+  padding: 8px 0 4px; cursor: grab; touch-action: none;
+  align-items: center; justify-content: center;
+}
+.sheet-handle:focus-visible { outline: 3px solid var(--focus); }
+.sheet-grip {
+  display: block; width: 44px; height: 5px; border-radius: 999px;
+  background: #c3c9d2;
+}
+html[data-theme="dark"] .sheet-grip { background: #4a5468; }
+
+/* ---------- brand bar (Maps-style light header) ---------- */
+/* No navy block: ink text on the panel surface with a hairline rule, like
+   the Google Maps side panel. Status controls become quiet chips. */
+.brand-bar {
+  display: flex; align-items: center; gap: 10px;
+  padding: 12px 14px; padding-top: calc(12px + var(--safe-t));
+  background: transparent;
+  color: var(--ink);
+  border-bottom: 1px solid var(--line);
+}
+.brand-title { font-size: 16px; font-weight: 800; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The title block must shrink (Install button can join the header). */
+.brand-bar > div:first-child { min-width: 0; flex: 1 1 auto; }
+.header-controls { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; flex: none; }
+.brand-title .sub-inline { font-weight: 400; opacity: .72; }
+.brand-sub { font-size: 11.5px; color: var(--muted); }
+.brand-sub.stale { color: #e8a13c; opacity: 1; }
+.live-dot {
+  width: 9px; height: 9px; border-radius: 50%; background: #37d67a;
+  box-shadow: 0 0 0 3px rgba(55,214,122,.22); animation: pulse 2s infinite;
+}
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+.live-off { background: #6b7280 !important; animation: none !important; box-shadow: none !important; }
+.offline-badge {
+  background: var(--warn); color: #fff; border-radius: 999px;
+  font-size: 11.5px; padding: 2px 9px; font-weight: 600; display: none;
+  border: none; font-family: inherit; cursor: pointer;
+}
+.offline-badge:hover { filter: brightness(.94); }
+html[data-theme="dark"] .offline-badge { color: #0b0f16; }
+.offline-badge.show { display: inline-block; }
+.settings-btn {
+  background: var(--chip); color: var(--ink);
+  border: 1px solid var(--line); border-radius: 999px;
+  padding: 8px 14px; font-size: 12.5px; font-weight: 700; cursor: pointer;
+  min-height: 40px; min-width: 44px;
+  transition: background .15s;
+}
+.settings-btn:hover { background: var(--chip-solid); }
+
+/* ---------- share bar: one button + one status line ---------- */
+/* Role, route label, plate and install live in Settings; the card itself
+   is a single full-width action so drivers can start sharing one-handed. */
+.contrib-bar {
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 12px 14px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.contrib-bar.sharing { background: #eef7f1; }
+html[data-theme="dark"] .contrib-bar.sharing { background: rgba(14,122,68,.16); }
+.contrib-sub { font-size: 12px; color: var(--muted); text-align: center; }
+.contrib-sub:empty { display: none; }
+/* Share-card role switch: current role stays visible and the button always
+   names its destination, so a mis-tap is undone right here — no Settings
+   dive needed to go back. */
+.contrib-rolesw {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 2px 2px 0;
+}
+.contrib-rolesw-label { font-size: 12px; font-weight: 700; color: var(--muted); }
+.contrib-rolesw-btn {
+  font: inherit; font-size: 12px; font-weight: 800; color: var(--brand);
+  background: transparent; border: none; border-radius: 8px;
+  padding: 10px 6px; min-height: 44px; min-width: 44px; cursor: pointer;
+  text-decoration: underline; text-underline-offset: 3px;
+}
+.contrib-rolesw-btn:hover { color: var(--ink); }
+.contrib-rolesw-btn:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+.contrib-role {
+  flex: 0 0 auto; font-size: 12.5px; font-weight: 700; color: var(--ink);
+  background: var(--card); border: 1px solid var(--line); border-radius: 999px;
+  padding: 9px 16px; cursor: pointer; min-height: 44px; min-width: 44px;
+  transition: background .15s, border-color .15s;
+}
+.contrib-role:hover { background: var(--chip); border-color: var(--line-strong); }
+.btn-contrib {
+  width: 100%; font: inherit; font-size: 15px; font-weight: 800;
+  border: none; border-radius: 12px; padding: 12px 10px; min-height: 48px;
+  cursor: pointer; color: #fff; text-align: center; position: relative;
+  background: var(--share);
+  box-shadow: 0 1px 4px rgba(15,20,35,.18);
+  transition: background .15s, box-shadow .15s;
+}
+html[data-theme="dark"] .btn-contrib { color: #0b0f16; }
+.btn-contrib:hover { box-shadow: 0 3px 10px rgba(14,122,68,.30); }
+.btn-contrib[aria-pressed="true"] { background: var(--stop); }
+.btn-contrib.stopped { animation: none; }
+.btn-contrib:focus-visible, .contrib-role:focus-visible, .contrib-route-input:focus-visible {
+  outline: 3px solid var(--focus); outline-offset: 2px;
+}
+.contrib-route-input {
+  flex: 0 1 130px; font: inherit; font-size: 13px; color: var(--ink);
+  background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+  padding: 10px; min-height: 44px; min-width: 0;
+}
+/* In Settings the route field gets room to breathe. */
+#settings-panel .contrib-route-input { flex: 0 1 180px; }
+/* pulse idle share gently — ring uses transform (GPU-composited) */
+.btn-contrib.pulse-idle { animation: sharePulse 2.6s ease-in-out infinite; }
+.btn-contrib.pulse-idle::after {
+  content: '';
+  position: absolute; inset: -3px;
+  border-radius: 12px;
+  border: 2px solid rgba(14,122,68,.30);
+  animation: shareRing 2.6s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes shareRing {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.15); opacity: 0; }
+}
+@keyframes sharePulse {
+  0%, 100% { box-shadow: 0 1px 4px rgba(15,20,35,.18); }
+  50% { box-shadow: 0 1px 4px rgba(15,20,35,.18); }
+}
+/* ---------- search (Maps-style floating card on the map) ---------- */
+/* The card lives on the WRAP (solid surface + shadow); the input itself is
+   borderless and transparent. Desktop: rounded card aligned with the panel
+   top. Mobile: full pill. Solid beats glass here: crisper text and no
+   per-frame blur cost while panning. */
+.search-wrap {
+  position: absolute; top: 14px; left: 14px;
+  width: 380px; width: min(380px, calc(100% - 28px));
+  z-index: 1100; display: flex; align-items: center;
+  background: var(--card);
+  border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: var(--shadow-lg);
+  padding-right: 6px;
+}
+.search-icon {
+  display: flex; align-items: center; justify-content: center;
+  flex: 0 0 auto; width: 42px; align-self: stretch;
+  color: var(--muted);
+}
+.search-icon svg { display: block; }
+.search-wrap .place-search {
+  flex: 1 1 auto; min-width: 0; width: auto;
+  font: inherit; font-size: 14.5px; color: var(--ink);
+  background: transparent; border: none; border-radius: 0; box-shadow: none;
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+  padding: 12px 40px 12px 0; min-height: 48px;
+}
+.search-wrap:focus-within { outline: 3px solid var(--focus); outline-offset: 1px; }
+.search-wrap .place-search:focus { outline: none; }
+.search-clear {
+  position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+  width: 28px; height: 28px; border-radius: 50%; border: none;
+  background: #d5dae1; color: var(--ink); font-size: 13px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; z-index: 1;
+}
+.search-clear:hover { background: #c0c6cf; }
+html[data-theme="dark"] .search-clear { background: #3a4356; color: var(--ink); }
+html[data-theme="dark"] .search-clear:hover { background: #4a5468; }
+.search-results {
+  position: absolute; top: calc(100% + 6px); left: 0; right: 0;
+  background: var(--card);
+  border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: var(--shadow-lg);
+  max-height: 260px; overflow-y: auto; z-index: 1200;
+}
+.search-result {
+  padding: 10px 14px; cursor: pointer; border-bottom: 1px solid var(--line);
+  font-size: 13.5px; display: flex; gap: 8px; align-items: flex-start;
+}
+.search-result:last-child { border-bottom: none; }
+.search-result:hover, .search-result.sel { background: rgba(21,87,208,.08); }
+html[data-theme="dark"] .search-result:hover, html[data-theme="dark"] .search-result.sel { background: rgba(111,158,245,.14); }
+.sr-name { font-weight: 700; font-size: 13.5px; }
+.sr-detail { color: var(--muted); font-size: 11.5px; margin-top: 1px; }
+.search-hint { padding: 10px 14px; color: var(--muted); font-size: 12.5px; }
+.search-hint b { color: var(--brand); }
+
+/* ---------- locate-me (Google-Maps crosshair pattern) ---------- */
+/* One-tap recenter on the viewer's GPS fix. Floats just above the zoom
+   stack on the right (desktop clears the panel; mobile clears the tray). */
+.locate-btn {
+  position: absolute; z-index: 600;
+  right: calc(14px + 400px + 12px); left: auto; bottom: 118px;
+  width: 44px; height: 44px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--glass); color: var(--brand);
+  border: 1px solid var(--glass-line);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  cursor: pointer; padding: 0;
+}
+.locate-btn:hover { filter: brightness(.96); }
+.locate-btn:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.locate-btn svg { display: block; }
+
+/* ---------- settings ---------- */
+.settings-panel { border-bottom: 1px solid var(--line); background: var(--surface); }
+/* ---------- settings (simple pill toggles — one tap, no dropdowns) ---------- */
+/* Quiet list rhythm: hairline separators carry the grouping (no boxes), with
+   generous row padding so each setting scans as one line of label + control. */
+.settings-rows { padding: 2px 14px 8px; display: flex; flex-direction: column; }
+.set-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  flex-wrap: wrap; padding: 11px 0;
+}
+.set-row + .set-row { border-top: 1px solid var(--line); }
+.set-label { font-size: 13.5px; font-weight: 600; color: var(--ink); letter-spacing: -.005em; }
+.set-hint { font-size: 12px; color: var(--muted); margin-top: 3px; line-height: 1.45; }
+/* Maps-style filter chips: outlined pills on the surface, filled when on. */
+.seg {
+  display: inline-flex; background: transparent; border: none;
+  border-radius: 0; padding: 0; gap: 6px; flex: 0 0 auto; flex-wrap: wrap;
+}
+.seg button {
+  border: 1px solid var(--line-strong); background: var(--card); color: var(--muted);
+  font: inherit; font-size: 12.5px; font-weight: 700;
+  padding: 6px 14px; border-radius: 999px; cursor: pointer;
+  min-height: 44px; min-width: 44px; transition: background .12s, color .12s, border-color .12s;
+}
+.seg button.on { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); }
+.seg button:not(.on):hover { background: var(--chip); color: var(--ink); }
+.seg button:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+select, input[type="search"], input[type="text"] {
+  font: inherit; color: var(--ink); background: var(--card);
+  border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; width: 100%;
+  min-height: 40px;
+}
+select:focus-visible, input:focus-visible, button:focus-visible, a:focus-visible {
+  outline: 3px solid var(--focus); outline-offset: 2px;
+}
+.privacy-note {
+  margin: 0 12px 10px; padding: 8px 10px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+  font-size: 12px; color: var(--muted);
+}
+.privacy-note b { color: var(--ink); }
+.controls { padding: 10px 12px; display: flex; gap: 8px; border-bottom: 1px solid var(--line); background: var(--surface); align-items: center; flex-wrap: wrap; }
+.controls label { font-size: 13px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.route-filter { flex: 1 1 130px; }
+/* Sort pills span the full row so each tap target stays wide on phones. */
+.sort-seg { flex: 1 1 100%; display: flex; }
+.sort-seg button { flex: 1; }
+
+/* ---------- traffic summary ---------- */
+.traffic-summary {
+  display: none; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 9px 14px; border-bottom: 1px solid var(--line);
+  font-size: 12.5px; color: var(--muted); background: var(--surface);
+}
+.traffic-summary.show { display: flex; }
+.traffic-pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  border-radius: 999px; padding: 4px 12px; font-weight: 800; font-size: 12.5px;
+}
+/* Per-route congestion minis (13C 22 · 02B 8 …). */
+.traffic-mini { font-size: 11px; padding: 2px 9px; }
+.traffic-heavy { background: #fbe5e2; color: #8c1d18; }
+.traffic-moderate { background: #fdf0dc; color: #7a4a00; }
+.traffic-flowing { background: #e2f2e8; color: #14532d; }
+.traffic-none { background: var(--chip); color: var(--muted); }
+/* Dark-theme pills: same hue language, deep-matte backgrounds. */
+html[data-theme="dark"] .traffic-heavy { background: rgba(180,40,30,.24); color: #ff8f81; }
+html[data-theme="dark"] .traffic-moderate { background: rgba(150,96,26,.26); color: #ecc07a; }
+html[data-theme="dark"] .traffic-flowing { background: rgba(14,122,68,.24); color: #5fd39a; }
+
+/* ---------- status ---------- */
+.statusbar {
+  display: flex; gap: 10px; align-items: center; flex-wrap: nowrap;
+  padding: 8px 14px; font-size: 12.5px; color: var(--muted); border-bottom: 1px solid var(--line);
+}
+.statusbar .sep { display: none; }
+.stats { font-variant-numeric: tabular-nums; white-space: nowrap; flex: none; }
+#feed-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- vehicle cards (matte, flat) ---------- */
+#vehicle-list { overflow-y: auto; flex: 1; min-height: 0; padding: 10px; padding-bottom: 16px; margin: 0; -webkit-overflow-scrolling: touch; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+/* Desktop scrollbars stay slim and quiet (list is the one desktop scroll
+   zone; stable gutter stops the rows shifting when it appears). */
+#vehicle-list::-webkit-scrollbar { width: 10px; }
+#vehicle-list::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 8px; border: 3px solid transparent; background-clip: content-box; }
+#vehicle-list::-webkit-scrollbar-track { background: transparent; }
+#vehicle-list li {
+  background: var(--card); border: 1px solid var(--line-solid);
+  border-radius: 12px; contain: layout style;
+  padding: 11px 13px; margin: 0 0 9px; display: flex; gap: 11px; align-items: flex-start;
+  cursor: pointer;
+}
+#vehicle-list li:hover { border-color: var(--line-strong); }
+#vehicle-list li.nearest { border-color: #b8cdf2; }
+#vehicle-list li.selected { border-color: var(--brand); box-shadow: 0 2px 12px rgba(21,87,208,.16); }
+html[data-theme="dark"] #vehicle-list li.selected { box-shadow: 0 2px 12px rgba(111,158,245,.22); }
+html[data-theme="dark"] #vehicle-list li.nearest { border-color: rgba(111,158,245,.45); }
+#vehicle-list li.selected .veh-route { background: var(--brand); }
+html[data-theme="dark"] #vehicle-list li.selected .veh-route { background: #8ab6f8; }
+.veh-main { flex: 1; min-width: 0; }
+.veh-badges { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.veh-line2 { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 3px; }
+.veh-route {
+  display: inline-block; background: var(--navy); color: #fff;
+  font-weight: 800; font-size: 12.5px; border-radius: 7px; padding: 2px 9px;
+  transition: background .15s;
+}
+/* Live destination beside the route code ("13C to Colon"). */
+.veh-dest { font-size: 11.5px; color: var(--muted); font-weight: 600; }
+/* Corridor direction chevron (CSS triangle, no emoji, no plugin). */
+.corr-arrow-wrap { background: transparent; border: none; }
+.corr-arrow {
+  display: block; width: 0; height: 0;
+  border-left: 7px solid transparent; border-right: 7px solid transparent;
+  border-bottom: 11px solid #1557d0;
+  transform-origin: 50% 60%;
+}
+html[data-theme="dark"] .veh-route { background: var(--brand); color: #0b0f16; }
+.veh-id { font-size: 11.5px; color: var(--muted); word-break: break-all; }
+.role-badge-driver {
+  display: inline-block; background: #e2f2e8; color: #14532d;
+  font-weight: 800; font-size: 11px; border-radius: 999px; padding: 2px 8px;
+}
+html[data-theme="dark"] .role-badge-driver { background: rgba(14,122,68,.22); color: #5fd39a; }
+.role-badge-passenger {
+  display: inline-block; background: var(--chip); color: var(--brand);
+  font-weight: 800; font-size: 11px; border-radius: 999px; padding: 2px 8px;
+}
+.role-badge-demo {
+  display: inline-block; background: var(--demo); color: #fff;
+  font-weight: 800; font-size: 11px; border-radius: 999px; padding: 2px 8px;
+  letter-spacing: .4px;
+}
+html[data-theme="dark"] .role-badge-demo { color: #0b0f16; }
+.role-badge-you {
+  display: inline-block; background: var(--brand); color: #fff;
+  font-weight: 800; font-size: 11px; border-radius: 999px; padding: 2px 8px;
+}
+html[data-theme="dark"] .role-badge-you { color: #0b0f16; }
+.role-badge-nick {
+  display: inline-block; background: var(--line-solid); color: var(--ink);
+  font-weight: 800; font-size: 11px; border-radius: 999px; padding: 2px 8px;
+}
+.role-badge-verified {
+  display: inline-block; background: #e2f2e8; color: #14532d;
+  font-weight: 800; font-size: 11px; border-radius: 999px; padding: 2px 8px;
+}
+html[data-theme="dark"] .role-badge-verified { background: rgba(14,122,68,.24); color: #5fd39a; }
+.veh-age {
+  display: inline-block; font-size: 11px; color: #fff; border-radius: 999px;
+  padding: 1px 8px; font-weight: 700; background: #7a828e;
+  font-variant-numeric: tabular-nums;
+}
+.veh-age.fresh { background: var(--good); }
+.veh-age.recent { background: #1f6ab8; }
+.veh-age.stale { background: #6e562e; }
+html[data-theme="dark"] .veh-age { color: #0b0f16; }
+html[data-theme="dark"] .veh-age.fresh { background: var(--good); }
+html[data-theme="dark"] .veh-age.recent { background: #7fb5ef; }
+html[data-theme="dark"] .veh-age.stale { background: #c9a15f; }
+.veh-meta { font-size: 12.5px; margin-top: 4px; color: var(--muted); }
+.veh-meta b { color: var(--ink); }
+.veh-eta {
+  display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px;
+  font-size: 12.5px; color: var(--ink);
+  background: var(--surface); border-radius: 9px; padding: 6px 9px;
+}
+.veh-eta b { color: var(--brand); }
+.veh-eta:empty { display: none; }
+.eta-nearest {
+  display: inline-block; background: var(--brand); color: #fff;
+  font-size: 10.5px; font-weight: 800; border-radius: 999px;
+  padding: 1px 8px; letter-spacing: .3px;
+}
+html[data-theme="dark"] .eta-nearest { color: #0b0f16; }
+.veh-focus-btn {
+  background: var(--card); border: 1px solid var(--line-strong); color: var(--brand);
+  border-radius: 999px; padding: 8px 14px; font-size: 12.5px; cursor: pointer; font-weight: 700;
+  min-height: 44px; min-width: 44px; transition: background .12s, border-color .12s;
+  flex: 0 0 auto;
+}
+.veh-focus-btn:hover { background: var(--chip); border-color: var(--line-strong); }
+.empty { padding: 30px 20px 34px; color: var(--muted); text-align: center; cursor: default; }
+.empty h3 { margin: 0 0 8px; font-size: 16px; color: var(--ink); }
+.empty-sub { margin: 0 auto; font-size: 13.5px; line-height: 1.55; max-width: 250px; }
+.empty-note { margin: 12px auto 0; font-size: 13px; line-height: 1.5; max-width: 280px; }
+.empty-note p { margin: 6px 0; }
+.empty-hint { margin: 12px auto 0; font-size: 12.5px; line-height: 1.5; max-width: 260px; }
+.empty-showall {
+  background: var(--brand); color: var(--brand-ink); border: none;
+  border-radius: 999px; padding: 9px 20px; font-size: 13.5px; font-weight: 800;
+  cursor: pointer; min-height: 44px; margin-top: 2px;
+}
+html[data-theme="dark"] .empty-showall { color: #0b0f16; }
+.loading { text-align: center; padding: 22px; color: var(--muted); cursor: default; }
+.loading-dots::after { content: '…'; animation: dots 1.2s steps(4, end) infinite; }
+@keyframes dots { 0% { content: ''; } 25% { content: '.'; } 50% { content: '..'; } 75% { content: '...'; } }
+
+/* destination pin (search result tap) — solid navy dot, matte */
+.dest-pin { background: transparent; border: none; }
+.dest-dot {
+  width: 16px; height: 16px; border-radius: 50%;
+  background: var(--navy); border: 3px solid #fff;
+  box-shadow: 0 1px 5px rgba(10,15,30,.4);
+}
+html[data-theme="dark"] .dest-dot { border-color: #0b0f16; box-shadow: 0 1px 5px rgba(0,0,0,.6); }
+
+/* ---------- trip plans (driver route/schedule entry) ---------- */
+.plans-section {
+  border-bottom: 1px solid var(--line); background: var(--surface);
+  padding: 10px 12px;
+}
+.plans-section[hidden] { display: none; }
+.plans-header {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 8px;
+}
+.plans-title { font-size: 13px; font-weight: 700; color: var(--ink); }
+.plans-add-btn {
+  background: var(--brand); color: var(--brand-ink); border: none;
+  border-radius: 999px; padding: 5px 12px; font-size: 12px; font-weight: 700;
+  cursor: pointer; min-height: 32px;
+}
+html[data-theme="dark"] .plans-add-btn { color: #0b0f16; }
+.plan-form { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+.plan-form[hidden] { display: none; }
+.plan-form-row { display: flex; flex-direction: column; gap: 3px; }
+.plan-label { font-size: 12px; font-weight: 600; color: var(--muted); }
+.plan-input {
+  font: inherit; font-size: 13px; color: var(--ink); background: var(--card);
+  border: 1px solid var(--line); border-radius: 8px; padding: 7px 8px;
+  min-height: 36px; width: 100%;
+}
+.plan-days { display: flex; gap: 6px; flex-wrap: wrap; }
+.plan-day {
+  flex: 0 0 auto; width: 44px; height: 44px; border-radius: 50%;
+  border: 1px solid var(--line); background: var(--card); color: var(--muted);
+  font-size: 11px; font-weight: 700; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+}
+.plan-day.on, .plan-day[aria-pressed="true"] { background: var(--brand); color: var(--brand-ink); border-color: var(--brand); }
+.plan-list-empty { padding: 12px; text-align: center; color: var(--muted); font-size: 12.5px; }
+html[data-theme="dark"] .plan-day.on { color: #0b0f16; }
+.plan-toggle { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+.plan-toggle input { accent-color: var(--brand); }
+.plan-form-actions { display: flex; gap: 8px; margin-top: 4px; }
+.plan-cancel {
+  flex: 1; background: var(--card); border: 1px solid var(--line);
+  border-radius: 8px; padding: 8px; font-size: 12.5px; font-weight: 700;
+  color: var(--muted); cursor: pointer; min-height: 36px;
+}
+.plan-save {
+  flex: 1; background: var(--brand); color: var(--brand-ink); border: none;
+  border-radius: 8px; padding: 8px; font-size: 12.5px; font-weight: 700;
+  cursor: pointer; min-height: 36px;
+}
+html[data-theme="dark"] .plan-save { color: #0b0f16; }
+.plan-list { list-style: none; margin: 0; padding: 0; }
+.plan-item {
+  background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+  padding: 9px 11px; margin-bottom: 6px;
+}
+.plan-item-route { font-weight: 800; font-size: 13px; color: var(--brand); }
+.plan-item-streets { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+.plan-item-meta { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+.plan-item-meta b { color: var(--ink); }
+.plan-item-loc { font-size: 11px; color: var(--muted); margin-top: 3px; }
+.plan-item-actions { display: flex; gap: 6px; margin-top: 6px; }
+.plan-locate-btn, .plan-route-btn {
+  background: var(--card); border: 1px solid var(--line); color: var(--brand);
+  border-radius: 8px; padding: 5px 10px; font-size: 11.5px; font-weight: 700;
+  cursor: pointer; min-height: 30px;
+}
+.plan-locate-btn:hover, .plan-route-btn:hover { border-color: var(--line-strong); }
+.plan-item-dist { font-size: 11.5px; color: var(--brand); margin-top: 3px; font-weight: 600; }
+.plan-item-dist:empty { display: none; }
+.plan-delete-btn {
+  background: var(--card); border: 1px solid var(--line); color: var(--bad);
+  border-radius: 8px; padding: 5px 10px; font-size: 11.5px; font-weight: 700;
+  cursor: pointer; min-height: 30px;
+}
+
+/* ---------- place chips ---------- */
+.corridor-strip {
+  display: none; gap: 7px; overflow-x: auto; padding: 9px 12px;
+  border-bottom: 1px solid var(--line); background: var(--surface);
+  -webkit-overflow-scrolling: touch; scrollbar-width: thin;
+}
+.corridor-strip.show { display: flex; }
+.corridor-chip {
+  flex: 0 0 auto; background: var(--card); border: 1px solid var(--line);
+  border-radius: 999px; padding: 7px 13px; font-size: 12.5px; font-weight: 700;
+  color: var(--ink); cursor: pointer; min-height: 40px; display: inline-flex; align-items: center;
+  transition: background .12s, border-color .12s;
+}
+.corridor-chip:hover { background: var(--chip); border-color: var(--line-strong); }
+.corridor-chip:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+
+/* ---------- map overlays ---------- */
+.map-note {
+  position: absolute; bottom: 26px; left: calc(50% - 207px); transform: translateX(-50%);
+  background: var(--glass); border: 1px solid var(--glass-line); border-radius: 999px;
+  padding: 6px 15px; font-size: 12px; font-weight: 600; color: var(--muted);
+  box-shadow: var(--shadow); z-index: 500; pointer-events: none;
+  /* centered in the VISIBLE map strip (panel width 400 + 14 gap), and
+     never wide enough to slide under the floating panel */
+  max-width: calc(100% - 438px); text-align: center;
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+}
+.map-note strong { color: var(--ink); }
+.map-credit-link { color: var(--brand); text-decoration: none; }
+.map-credit-link:hover { text-decoration: underline; }
+/* Dark theme: Leaflet chrome follows the tokens (no white control boxes on
+   the dark map). */
+html[data-theme="dark"] .leaflet-bar a {
+  background: rgba(21,26,36,.82); color: #eef1f6;
+  border-color: rgba(238,241,246,.14);
+  -webkit-backdrop-filter: blur(var(--blur)) saturate(var(--sat));
+  backdrop-filter: blur(var(--blur)) saturate(var(--sat));
+}
+html[data-theme="dark"] .leaflet-bar a:hover { background: rgba(35,42,55,.92); }
+
+/* ETA chip on the route line (glass) */
+.eta-chip-wrap { width: 0; height: 0; background: transparent; border: none; }
+.eta-chip {
+  position: absolute; left: 0; top: 0; transform: translate(-50%, -50%);
+  white-space: nowrap;
+  background: var(--glass); border: 1px solid var(--glass-line);
+  border-radius: 999px; padding: 4px 12px;
+  font-size: 12px; font-weight: 800; color: var(--ink);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+}
+
+  /* crowd pins: solid matte, no gradients.
+   SHAPE carries the role (mini jeepney glyph = driver, person glyph =
+   passenger); COLOR carries the device (stable hash of the pseudonym, so
+   sibling jeeps on the same route are told apart at a glance). The white
+   ring keeps every pin crisp on light and dark tiles alike. */
+.leaflet-marker-icon.crowd-pin { background: transparent; border: none; }
+.crowd-pin-inner {
+  width: 30px; height: 30px; display: flex; align-items: center; justify-content: center;
+  position: relative;
+}
+.crowd-pin-inner.demo { color: #5b3fa8; --pin: #5b3fa8; }
+/* Dark theme: demo violet brightened so the pin stays crisp on dark tiles. */
+html[data-theme="dark"] .crowd-pin-inner.demo { color: #a08bea; --pin: #a08bea; }
+.crowd-ping {
+  position: absolute; inset: 0; border-radius: 50%;
+  border: 2.5px solid currentColor; opacity: .7;
+  animation: crowdPing 2.4s cubic-bezier(0, 0, .2, 1) infinite;
+}
+@keyframes crowdPing {
+  0% { transform: scale(.5); opacity: .8; }
+  80% { transform: scale(2.1); opacity: 0; }
+  100% { transform: scale(2.1); opacity: 0; }
+}
+.crowd-glyph {
+  width: 26px; height: 26px; border-radius: 50%;
+  background: var(--pin, #1557d0); border: 2.5px solid #fff;
+  box-shadow: 0 1px 4px rgba(0,0,0,.35);
+  display: flex; align-items: center; justify-content: center;
+  position: relative; z-index: 2;
+}
+html[data-theme="dark"] .crowd-glyph { border-color: #0b0f16; }
+.crowd-glyph svg { width: 17px; height: 17px; display: block; }
+.crowd-pin.sel .crowd-glyph { box-shadow: 0 0 0 4px rgba(21,87,208,.25), 0 1px 4px rgba(0,0,0,.35); }
+.crowd-pin-inner .direction-arrow {
+  position: absolute; top: -6px; left: 50%;
+  width: 0; height: 0; margin-left: -5px;
+  border-left: 5px solid transparent; border-right: 5px solid transparent;
+  border-bottom: 7px solid currentColor;
+  transform-origin: 50% 120%;
+  z-index: 3;
+}
+
+/* "You" marker */
+.you-pin {
+  display: flex; align-items: center; justify-content: center;
+  width: 34px; height: 34px; position: relative;
+}
+.you-pin .you-dot {
+  width: 18px; height: 18px; border-radius: 50%;
+  background: #fff; border: 5px solid #1557d0;
+  box-shadow: 0 1px 5px rgba(21,87,208,.5);
+  animation: youPulse 2.6s ease-in-out infinite;
+  position: relative;
+}
+.you-pin .you-dot::after {
+  content: '';
+  position: absolute; inset: -5px;
+  border-radius: 50%;
+  border: 2px solid rgba(21,87,208,.30);
+  animation: youRing 2.6s ease-in-out infinite;
+}
+html[data-theme="dark"] .you-pin .you-dot {
+  background: #eef1f6; border-color: #6f9ef5;
+  box-shadow: 0 1px 5px rgba(0,0,0,.6);
+  animation: youPulseDark 2.6s ease-in-out infinite;
+}
+html[data-theme="dark"] .you-pin .you-dot::after {
+  border-color: rgba(111,158,245,.30);
+  animation: youRingDark 2.6s ease-in-out infinite;
+}
+@keyframes youRingDark {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.6); opacity: 0; }
+}
+@keyframes youRing {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.6); opacity: 0; }
+}
+@keyframes youPulseDark {
+  0%, 100% { box-shadow: 0 1px 5px rgba(0,0,0,.6); }
+  50% { box-shadow: 0 1px 5px rgba(0,0,0,.6); }
+}
+@keyframes youPulse {
+  0%, 100% { box-shadow: 0 1px 5px rgba(21,87,208,.5); }
+  50% { box-shadow: 0 1px 5px rgba(21,87,208,.5); }
+}
+.viewer-acc { color: #1557d0; opacity: .12; }
+html[data-theme="dark"] .viewer-acc { color: #6f9ef5; opacity: .18; }
+
+/* ---------- MOBILE: full-screen map + compact tray/sheet ---------- */
+@media (max-width: 860px) and (min-height: 501px) {
+  /* Reduce heavy backdrop-filter blur on mobile so zoom/pan stays smooth.
+     The 20px desktop blur forces the compositor to re-rasterize the full
+     panel area on every frame — too expensive on low-end phones. */
+  :root { --blur-panel: 6px; }
+  .app { display: block; }
+  .map-wrap { position: fixed; top: 0; right: 0; bottom: 0; left: 0; inset: 0; order: 0; flex: none; min-height: 0; }
+  #map { position: absolute; top: 0; right: 0; bottom: 0; left: 0; inset: 0; }
+  .search-wrap {
+    top: calc(12px + var(--safe-t)); left: 50%; transform: translateX(-50%);
+    width: 420px; width: min(420px, calc(100% - 24px));
+    border-radius: 999px;
+  }
+  .map-note { display: none; }
+  /* Google-Maps floating card: a compact rounded card detached from every
+     viewport edge — 12px gaps on all sides, soft elevation, map visible
+     around it. At PEEK it is exactly 128px tall (a tray: handle + brand +
+     live stats). Half = 48% of the full band, Full = everything minus the
+     gaps. The card GROWS UPWARD from its anchored bottom edge (height
+     changes, never a transform), so its bottom corners and the map gap
+     beneath them stay visible in every state.
+     Tray budget: handle 30 + brand row 46 + status row 48 ≈ 124px ≤ 128.
+     Geometry contract with app.js:
+       - .sheet-peek height (128px) must equal TRAY_PEEK_PX in app.js
+       - drag math reads panel.offsetHeight (ground truth); the three
+         class heights here hold the exact env()-aware snap points */
+  .panel {
+    --sheet-max: calc(100vh - 24px - var(--safe-b) - var(--safe-t));
+    --sheet-max: calc(100dvh - 24px - var(--safe-b) - var(--safe-t));
+    position: fixed; top: auto; left: 12px; right: 12px;
+    bottom: calc(12px + var(--safe-b));
+    display: flex; flex-direction: column;
+    width: auto; max-width: none; min-width: 0;
+    /* Solid sheet (Maps-style): crisper than glass over a moving map, and
+       cheaper to composite during pinch-zoom. */
+    background: var(--panel-solid);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    height: 128px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: 0 16px 40px rgba(15,20,35,.16);
+    transition: height .3s cubic-bezier(.2,.75,.25,1);
+    z-index: 900;
+    overflow: hidden;
+    padding-bottom: 0;
+  }
+  .panel.dragging { transition: none; will-change: height; }
+  /* sheet states own the height (JS toggles these classes) */
+  .panel.sheet-peek  { height: 128px; }
+  .panel.sheet-half  { height: calc(var(--sheet-max) * .48); }
+  .panel.sheet-full  { height: var(--sheet-max); }
+  .sheet-handle {
+    display: flex; position: relative; z-index: 2;
+    width: 100%; min-height: 30px; padding: 6px 0 2px;
+  }
+  /* Compact one-row brand bar so the tray stays slim */
+  .brand-bar { padding: 6px 12px; gap: 8px; }
+  .brand-title { font-size: 14.5px; }
+  .brand-title .sub-inline { display: none; }
+  .brand-sub { display: none; }
+  .settings-btn { padding: 6px 9px; min-height: 40px; min-width: 44px; font-size: 12px; }
+  .header-controls { gap: 6px; }
+  .live-dot { width: 8px; height: 8px; }
+  #last-update { display: none; }
+  /* Tray content order: handle → brand → statusbar. Everything below
+     lives in .sheet-body and scrolls. Tray children never shrink, and the
+     statusbar stays ONE line (ellipsis) so peek never exceeds 128px. */
+  .sheet-handle { order: 0; flex: none; }
+  .brand-bar { order: 1; flex: none; }
+  .statusbar { order: 2; flex: none; padding: 4px 12px; gap: 6px; font-size: 11.5px; flex-wrap: nowrap; }
+  .sheet-body { order: 3; }
+  #feed-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .statusbar .stats { flex: none; white-space: nowrap; }
+  .statusbar .sep { display: none; }
+  #vehicle-list { padding: 8px; overflow: visible; flex: none; }
+  #vehicle-list li { padding: 10px 11px; margin-bottom: 8px; }
+  input, select, textarea { font-size: 16px; }
+  /* Zoom stack sits bottom-RIGHT above the tray; attribution bottom-LEFT;
+     locate floats above the zoom stack. */
+  .leaflet-bottom.leaflet-right {
+    bottom: calc(128px + var(--safe-b) + 10px); right: 10px; left: auto;
+  }
+  .leaflet-bottom.leaflet-left {
+    left: 10px; bottom: calc(128px + var(--safe-b) + 10px);
+  }
+  /* Locate sits bottom-right, above the zoom stack + tray. */
+  .locate-btn { left: auto; right: 10px; bottom: calc(128px + var(--safe-b) + 10px + 82px + 12px); }
+}
+
+/* ---------- MOBILE: landscape (short screens) ---------- */
+/* Inherits the floating desktop layout (full-bleed map + overlay panel);
+   only compacts the panel content for the short height. The panel narrows
+   to 340px so a landscape phone keeps a usable map strip. */
+@media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+  .panel { width: 340px; }
+  .search-wrap { top: calc(10px + var(--safe-t)); left: 10px; width: 280px; width: min(300px, calc(100% - 380px)); }
+  .map-note { display: none; }
+  .brand-bar { padding: 8px 12px; padding-top: 6px; }
+  .brand-title { font-size: 13px; }
+  .brand-title .sub-inline { display: none; }
+  .brand-sub { display: none; }
+  #last-update { display: none; }
+  .contrib-bar { padding: 8px 10px; gap: 6px; }
+  /* 340px panel: keep the settings route field compact. */
+  .contrib-route-input { flex: 1 1 90px; }
+  .btn-contrib { flex: 1 1 120px; }
+  /* Short screens scroll like the portrait sheet: every control stays
+     reachable (hiding .controls used to kill the sort pills entirely). */
+  .sheet-body { overflow-y: auto; overflow-x: hidden; }
+  .controls { padding: 6px 10px; gap: 6px; }
+  #vehicle-list { padding: 6px; overflow: visible; flex: none; }
+  #vehicle-list li { padding: 8px 10px; margin-bottom: 6px; }
+  input, select, textarea { font-size: 16px; }
+  /* Landscape: zoom bottom-right clear of the 340px panel, attribution left. */
+  .leaflet-bottom.leaflet-right { right: calc(14px + 340px + 12px); left: auto; bottom: 12px; }
+  .leaflet-bottom.leaflet-left { right: auto; left: 6px; bottom: 4px; }
+  /* Landscape: panel owns the right edge; locate floats above the zoom. */
+  .locate-btn { left: auto; right: calc(14px + 340px + 12px); bottom: 106px; }
+}
+
+/* ---------- very small phones (iPhone SE / 320px Androids) ---------- */
+@media (max-width: 360px) {
+  .contrib-role { flex: 1 1 auto; }
+  .contrib-route-input { flex: 1 1 100%; order: 3; }
+  .btn-contrib { flex: 1 1 100%; }
+  .brand-title { font-size: 13px; }
+  .settings-btn { font-size: 11.5px; padding: 7px 8px; }
+  .veh-focus-btn { padding: 8px 9px; font-size: 11.5px; }
+  .veh-eta { font-size: 11.5px; }
+  #vehicle-list li { gap: 8px; padding: 9px 10px; }
+}
+
+/* ---------- accessibility ---------- */
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+  .live-dot, .crowd-ping, .you-dot { animation: none !important; }
+}
+@media (prefers-contrast: more) {
+  :root { --muted: #39414d; --line: #9aa3af; }
+}
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap;
+}
+.skip-link {
+  position: absolute; left: -9999px; top: 0; z-index: 1000;
+  background: var(--navy); color: #fff; padding: 8px 14px; border-radius: 0 0 8px 0;
+}
+.skip-link:focus { left: 0; }
+
+/* ---------- route selector (opening screen) ---------- */
+.route-selector {
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0; inset: 0; z-index: 9999;
+  background: var(--bg);
+  display: flex; flex-direction: column;
+  visibility: visible;
+  transition: opacity .3s, transform .3s, visibility 0s;
+}
+/* Hidden by default in markup (returning users skip the flash); the delayed
+   visibility flip keeps the fade-out animation intact when closing. */
+.route-selector.hidden { opacity: 0; pointer-events: none; visibility: hidden; transform: translateY(20px); transition: opacity .3s, transform .3s, visibility 0s .35s; }
+.rs-header {
+  padding: 20px 20px 0; flex: none;
+}
+.rs-brand { font-size: 24px; font-weight: 900; color: var(--navy); margin-bottom: 2px; }
+.rs-sub { font-size: 13px; color: var(--muted); margin-bottom: 16px; }
+/* Opening role pick: full-width driver/passenger pills above route search. */
+#rs-role { display: flex; margin: 0 0 12px; }
+#rs-role button { flex: 1; }
+.rs-search {
+  width: 100%; font: inherit; font-size: 15px; color: var(--ink);
+  background: var(--card); border: 1.5px solid var(--line); border-radius: 12px;
+  padding: 12px 16px; min-height: 48px;
+}
+.rs-search:focus { outline: 3px solid var(--brand); }
+.rs-list {
+  flex: 1; overflow-y: auto; padding: 12px 20px 20px;
+  -webkit-overflow-scrolling: touch;
+}
+.rs-route {
+  background: var(--card); border: 1.5px solid var(--line); border-radius: var(--radius);
+  padding: 14px 16px; margin-bottom: 10px; cursor: pointer;
+  transition: border-color .15s, box-shadow .15s;
+  display: flex; gap: 12px; align-items: center;
+}
+.rs-route:hover { border-color: var(--brand); box-shadow: 0 2px 12px rgba(21,87,208,.12); }
+.rs-route:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+.rs-route-code {
+  background: var(--navy); color: #fff; font-weight: 900; font-size: 16px;
+  border-radius: 8px; padding: 6px 12px; min-width: 56px; text-align: center;
+  flex: 0 0 auto;
+}
+html[data-theme="dark"] .rs-route-code { background: var(--brand); color: #0b0f16; }
+.rs-route-info { flex: 1; min-width: 0; }
+.rs-route-name { font-weight: 700; font-size: 14px; color: var(--ink); }
+.rs-route-streets { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.rs-route-arrow { color: var(--muted); font-size: 18px; flex: 0 0 auto; }
+.rs-empty { padding: 40px 20px; text-align: center; color: var(--muted); }
+.rs-skip {
+  display: block; width: 100%; padding: 14px; text-align: center;
+  font: inherit; font-size: 14px; font-weight: 700; color: var(--muted);
+  background: none; border: none; cursor: pointer; flex: none;
+}
+.rs-skip:hover { color: var(--brand); }
+
+/* ---------- share identity row (plate + status, housed in settings) ---------- */
+.contrib-bar { transition: background .2s; }
+.contrib-id-row { display: flex; gap: 8px; align-items: center; }
+.contrib-id-input {
+  flex: 1; font: inherit; font-size: 13px; color: var(--ink);
+  background: var(--card); border: 1px solid var(--line); border-radius: 8px;
+  padding: 8px 10px; min-height: 36px;
+}
+.contrib-id-label { font-size: 11px; color: var(--muted); font-weight: 600; }
+.contrib-id-status { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+.contrib-id-status.pending { background: #fdf0dc; color: #7a4a00; }
+.contrib-id-status.verified { background: #e2f2e8; color: #14532d; }
+.contrib-id-status.rejected { background: #fbe5e2; color: #8c1d18; }
+.contrib-id-status.none { background: var(--chip); color: var(--muted); }
+html[data-theme="dark"] .contrib-id-status.pending { background: rgba(150,96,26,.26); color: #ecc07a; }
+html[data-theme="dark"] .contrib-id-status.verified { background: rgba(14,122,68,.24); color: #5fd39a; }
+html[data-theme="dark"] .contrib-id-status.rejected { background: rgba(180,40,30,.24); color: #ff8f81; }
+html[data-theme="dark"] .contrib-id-status.none { background: var(--chip); color: var(--muted); }
+.contrib-register-btn {
+  background: var(--brand); color: var(--brand-ink); border: none;
+  border-radius: 8px; padding: 6px 12px; font: inherit; font-size: 12px;
+  font-weight: 700; cursor: pointer; min-height: 32px;
+}
+.contrib-register-btn:disabled { opacity: .5; cursor: default; }
+html[data-theme="dark"] .contrib-register-btn { color: #0b0f16; }
+
+/* ---------- driver registration form (in settings) ---------- */
+.driver-reg-section { border-bottom: 1px solid var(--line); background: var(--surface); padding: 10px 12px; }
+.driver-reg-section[hidden] { display: none; }
+.driver-reg-title { font-size: 13px; font-weight: 700; color: var(--ink); margin-bottom: 8px; }
+.driver-reg-form { display: flex; flex-direction: column; gap: 8px; }
+.driver-reg-row { display: flex; flex-direction: column; gap: 3px; }
+.driver-reg-label { font-size: 12px; font-weight: 600; color: var(--muted); }
+.driver-reg-input {
+  font: inherit; font-size: 13px; color: var(--ink); background: var(--card);
+  border: 1px solid var(--line); border-radius: 8px; padding: 7px 8px;
+  min-height: 36px; width: 100%;
+}
+.driver-reg-actions { display: flex; gap: 8px; margin-top: 4px; }
+.driver-reg-submit {
+  flex: 1; background: var(--brand); color: var(--brand-ink); border: none;
+  border-radius: 8px; padding: 8px; font: inherit; font-size: 12.5px;
+  font-weight: 700; cursor: pointer; min-height: 36px;
+}
+html[data-theme="dark"] .driver-reg-submit { color: #0b0f16; }
+.driver-reg-cancel {
+  flex: 1; background: var(--card); border: 1px solid var(--line);
+  border-radius: 8px; padding: 8px; font: inherit; font-size: 12.5px;
+  font-weight: 700; color: var(--muted); cursor: pointer; min-height: 36px;
+}
+.driver-reg-msg { font-size: 12px; color: var(--muted); text-align: center; padding: 4px 0; }
+.driver-reg-msg.ok { color: var(--good); }
+.driver-reg-msg.err { color: var(--bad); }
+.admin-link {
+  display: block; text-align: center; padding: 10px;
+  font: inherit; font-size: 12px; font-weight: 700; color: var(--brand);
+  text-decoration: none; border-top: 1px solid var(--line);
+}
+.admin-link:hover { text-decoration: underline; }
+
+/* ---------- change-route button ---------- */
+.change-route-btn {
+  background: rgba(255,255,255,.12); color: #fff;
+  border: 1px solid rgba(255,255,255,.28); border-radius: 10px;
+  padding: 8px 12px; font-size: 12.5px; font-weight: 700; cursor: pointer;
+  min-height: 40px; transition: background .15s;
+}
+.change-route-btn:hover { background: rgba(255,255,255,.22); }
+html[data-theme="dark"] .change-route-btn { background: rgba(238,241,246,.08); border-color: rgba(238,241,246,.14); color: var(--ink); }
+html[data-theme="dark"] .change-route-btn:hover { background: rgba(238,241,246,.14); }
+
+/* ---------- account overlays (auth / verify / profile / face) ---------- */
+/* Solid veil + card only (no gradients, one accent): matches the opening
+   route picker, sits above the panel, scrolls on small screens. */
+.acct-view {
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 1300; display: flex;
+  align-items: flex-start; justify-content: center; overflow-y: auto;
+  background: rgba(11,15,22,.55); padding: 24px 14px;
+}
+.acct-card {
+  background: var(--card); color: var(--ink); border-radius: 16px;
+  border: 1.5px solid var(--line-solid); padding: 20px 18px;
+  width: 100%; max-width: 430px; margin: auto 0;
+}
+.acct-wide { max-width: 560px; }
+.acct-title { font-size: 19px; font-weight: 800; margin: 0 0 12px; }
+.acct-tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+.acct-tabs button {
+  flex: 1; min-height: 44px; border-radius: 10px; font-size: 14px; font-weight: 700;
+  background: var(--card); color: var(--ink); border: 1.5px solid var(--line-strong); cursor: pointer;
+}
+.acct-tabs button.on { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); }
+.acct-label { display: block; font-size: 13px; font-weight: 700; margin: 10px 0 4px; }
+.acct-input, .acct-card select {
+  width: 100%; min-height: 44px; font: inherit; font-size: 15px; padding: 10px 12px;
+  border: 1.5px solid var(--line-strong); border-radius: 10px;
+  background: var(--card); color: var(--ink);
+}
+.acct-input:focus, .acct-card select:focus { outline: 3px solid var(--focus); }
+.acct-row2 { display: flex; gap: 10px; }
+.acct-row2 > div { flex: 1; min-width: 0; }
+.acct-pfp-row { display: flex; align-items: center; gap: 12px; margin-top: 6px; }
+.acct-pfp { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; background: var(--line-solid); border: 1.5px solid var(--line-strong); }
+.acct-file { font-size: 13px; color: var(--ink); max-width: 100%; }
+.acct-remember { display: flex; align-items: center; gap: 10px; margin: 12px 0 0; font-size: 14px; font-weight: 700; }
+.acct-remember input { width: 22px; height: 22px; accent-color: var(--brand); }
+.acct-err {
+  margin-top: 10px; font-size: 13px; font-weight: 700; color: #b3261e;
+  background: #fbe5e2; border-radius: 10px; padding: 10px 12px;
+}
+html[data-theme="dark"] .acct-err { color: #ff8f81; background: rgba(180,40,30,.24); }
+.acct-ok {
+  margin-top: 10px; font-size: 13px; font-weight: 700; color: #14532d;
+  background: #e2f2e8; border-radius: 10px; padding: 10px 12px;
+}
+html[data-theme="dark"] .acct-ok { color: #5fd39a; background: rgba(14,122,68,.24); }
+.acct-actions { display: flex; gap: 10px; margin-top: 14px; }
+.acct-actions button {
+  flex: 1; min-height: 44px; border-radius: 10px; font-size: 14px; font-weight: 800; cursor: pointer;
+}
+.acct-primary { background: var(--brand); color: var(--brand-ink); border: none; }
+.acct-ghost { background: var(--card); color: var(--ink); border: 1.5px solid var(--line-strong); }
+.acct-note { font-size: 12.5px; color: var(--muted); margin: 12px 0 0; line-height: 1.5; }
+.acct-status {
+  display: inline-block; font-size: 12px; font-weight: 800; padding: 3px 10px;
+  border-radius: 999px; background: var(--line-solid); color: var(--muted); vertical-align: middle;
+}
+.acct-status.ok { background: #e2f2e8; color: #14532d; }
+.acct-status.wait { background: #fdf0dc; color: #7a4a00; }
+.acct-status.no { background: #fbe5e2; color: #8c1d18; }
+html[data-theme="dark"] .acct-status.ok { background: rgba(14,122,68,.24); color: #5fd39a; }
+html[data-theme="dark"] .acct-status.wait { background: rgba(150,96,26,.26); color: #ecc07a; }
+html[data-theme="dark"] .acct-status.no { background: rgba(180,40,30,.24); color: #ff8f81; }
+.prof-row { display: flex; align-items: center; gap: 12px; margin: 6px 0 10px; }
+.prof-nick { font-size: 17px; font-weight: 800; }
+.prof-role { font-size: 13px; color: var(--muted); }
+.prof-line { font-size: 13.5px; margin: 8px 0; }
+.acct-manage { border-top: 1.5px solid var(--line-solid); margin-top: 6px; padding-top: 4px; }
+.map-popup { font-family: inherit; font-size: 13px; line-height: 1.45; min-width: 150px; }
+.map-popup .mp-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.map-popup .mp-pfp { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; background: #e4e7ec; }
+.map-popup .mp-nick { font-weight: 800; font-size: 14px; }
+.map-popup .mp-role { color: #5d6470; font-size: 12px; }
+.map-popup .mp-verified { display: inline-block; font-size: 11px; font-weight: 800; color: #14532d; background: #e2f2e8; border-radius: 999px; padding: 1px 8px; margin-top: 4px; }
+/* Update banner: shown only when a newer service worker takes over, so a
+   stale tab never silently runs old code (the classic "it does nothing"). */
+.update-banner {
+  position: fixed; left: 12px; right: 12px; bottom: calc(12px + var(--safe-b, 0px)); z-index: 1400;
+  display: flex; align-items: center; gap: 10px;
+  background: var(--ink); color: var(--card); border-radius: 12px;
+  padding: 10px 14px; font-size: 13.5px; font-weight: 700;
+}
+.update-banner button {
+  margin-left: auto; min-height: 44px; padding: 8px 16px; border-radius: 10px; border: none;
+  background: var(--brand); color: var(--brand-ink); font-weight: 800; font-size: 13.5px; cursor: pointer;
+}
+/* ---------- tutorial tour (first-run guide + Settings > How to use) ---------- */
+/* Same veil + card language as the account overlays: one hairline, one
+   shadow, one accent. Above account overlays (1300) so the tour can also
+   introduce them; below the update banner (1400). */
+.tour-view {
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 1350; display: flex;
+  align-items: center; justify-content: center; overflow-y: auto;
+  background: rgba(11,15,22,.55); padding: 24px 16px;
+}
+.tour-card {
+  background: var(--card); color: var(--ink); border-radius: var(--radius);
+  border: 1px solid var(--line); box-shadow: var(--shadow-lg);
+  padding: 22px 20px; width: 100%; max-width: 400px; margin: auto 0;
+}
+.tour-eyebrow {
+  font-size: 12px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase;
+  color: var(--muted); margin-bottom: 8px;
+}
+.tour-title { font-size: 20px; font-weight: 800; letter-spacing: -.02em; margin: 0 0 8px; line-height: 1.25; }
+.tour-title:focus { outline: none; }
+.tour-body { font-size: 14.5px; line-height: 1.6; color: var(--ink); margin: 0 0 4px; }
+.tour-dots { display: flex; gap: 4px; margin: 16px 0 2px; padding: 0; }
+.tour-dots button {
+  width: 32px; height: 24px; border: none; background: transparent; padding: 0;
+  cursor: pointer; position: relative; border-radius: 6px;
+}
+.tour-dots button::after {
+  content: ''; position: absolute; left: 50%; top: 50%; width: 8px; height: 8px;
+  border-radius: 999px; background: var(--muted); opacity: .4;
+  transform: translate(-50%,-50%);
+}
+.tour-dots button.on::after { width: 24px; background: var(--brand); opacity: 1; }
+.tour-dots button:focus-visible { outline: 3px solid var(--focus); outline-offset: -1px; }
+.tour-actions { display: flex; gap: 10px; margin-top: 16px; }
+.tour-actions button { min-height: 48px; border-radius: 10px; font-size: 14px; font-weight: 800; cursor: pointer; }
+.tour-actions button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.tour-next { flex: 2; background: var(--brand); color: var(--brand-ink); border: none; }
+.tour-back, .tour-skip { flex: 1; background: transparent; color: var(--muted); border: 1px solid var(--line); }
+.tour-back:hover, .tour-skip:hover { color: var(--ink); border-color: var(--line-strong); }
+html[data-theme="dark"] .tour-next { color: #0b0f16; }
+/* ---------- spotlight: dim + blur everything except the toured part ----------
+   Four veil panels frame a clear "hole" over the real component (no z-index
+   fighting: the hole is simply uncovered). The hole blocks taps so the tour
+   can't be lost to an accidental map drag; only the tooltip advances it. */
+.tour-veil {
+  position: fixed; z-index: 0;
+  background: rgba(11,15,22,.55);
+  -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
+}
+.tour-hole {
+  position: fixed; z-index: 1; border-radius: 14px;
+  box-shadow: 0 0 0 3px var(--brand), 0 8px 30px rgba(0,0,0,.35);
+  cursor: default;
+}
+.tour-tip { position: fixed; z-index: 2; margin: 0; }
+
+</style>
+</head>
+<body>
+<a class="skip-link" href="#vehicle-list">Skip to vehicle list</a>
+
+<!-- Route Selector: opening screen — pick a jeepney route first -->
+<div class="route-selector hidden" id="route-selector" role="dialog" aria-label="Pick a jeepney route">
+  <div class="rs-header">
+    <div class="rs-brand">Sakay Cebu</div>
+    <div class="rs-sub">Pick a jeepney route to get started</div>
+    <div class="seg rs-role" id="rs-role" role="group" aria-label="I am sharing as">
+      <button type="button" data-role="driver" class="on">I'm a Driver</button>
+      <button type="button" data-role="passenger">I'm a Passenger</button>
+    </div>
+    <input type="search" class="rs-search" id="rs-search" placeholder="Search routes or places..." autocomplete="off">
+  </div>
+  <div class="rs-list" id="rs-list" role="listbox" aria-label="Jeepney routes"></div>
+  <button type="button" class="rs-skip" id="rs-skip">Skip - show all routes</button>
+</div>
+
+<!-- Account: optional identity layer. Anonymous viewing and sharing always
+     work without an account; signing in adds a nickname + picture to your
+     pin and unlocks admin verification. -->
+<div class="acct-view hidden" id="auth-view" role="dialog" aria-label="Account sign in">
+  <div class="acct-card">
+    <div class="acct-title" id="auth-title">Welcome back</div>
+    <div class="acct-tabs" role="group" aria-label="Log in or create account">
+      <button type="button" id="auth-tab-login" class="on">Log in</button>
+      <button type="button" id="auth-tab-signup">Sign up</button>
+    </div>
+    <div id="auth-role-wrap">
+      <span class="acct-label">I am a</span>
+      <div class="seg" id="auth-role" role="group" aria-label="Account role">
+        <button type="button" data-v="passenger" class="on">Passenger</button>
+        <button type="button" data-v="driver">Driver</button>
+      </div>
+    </div>
+    <label class="acct-label" for="auth-username">Username</label>
+    <input type="text" id="auth-username" class="acct-input" maxlength="20" autocomplete="username" placeholder="e.g. cebu_rider">
+    <div id="auth-email-wrap">
+      <label class="acct-label" for="auth-email">Email (sign up only)</label>
+      <input type="email" id="auth-email" class="acct-input" maxlength="120" autocomplete="email" placeholder="you@example.com">
+    </div>
+    <label class="acct-label" for="auth-password">Password (8+ characters)</label>
+    <input type="password" id="auth-password" class="acct-input" autocomplete="current-password" placeholder="Your password">
+    <div class="acct-remember">
+      <input type="checkbox" id="auth-remember" checked>
+      <label for="auth-remember">Remember this device (stay signed in)</label>
+    </div>
+    <p class="acct-note">If your browser blocks site data (private mode), staying signed in is unavailable and you will sign in each visit.</p>
+    <div id="auth-nick-wrap" hidden>
+      <label class="acct-label" for="auth-nick">Nickname on the map</label>
+      <input type="text" id="auth-nick" class="acct-input" maxlength="24" placeholder="e.g. Maria">
+    </div>
+    <div id="auth-pfp-wrap" hidden>
+      <span class="acct-label">Profile picture (required)</span>
+      <div class="acct-pfp-row">
+        <img id="auth-pfp-preview" class="acct-pfp" alt="Profile picture preview" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='32' fill='%23e4e7ec'/%3E%3Ccircle cx='32' cy='24' r='11' fill='%239aa5b5'/%3E%3Cpath d='M12 56c3-12 11-18 20-18s17 6 20 18' fill='%239aa5b5'/%3E%3C/svg%3E">
+        <input type="file" id="auth-pfp" class="acct-file" accept="image/*" aria-label="Choose profile picture">
+      </div>
+    </div>
+    <div class="acct-err hidden" id="auth-err" role="alert"></div>
+    <div class="acct-actions">
+      <button type="button" class="acct-ghost" id="auth-cancel">Cancel</button>
+      <button type="button" class="acct-primary" id="auth-submit">Log in</button>
+    </div>
+    <p class="acct-note">Accounts are optional and free. Without one you stay fully anonymous. With one, your nickname and picture show on your pin, and an admin can verify you.</p>
+  </div>
+</div>
+
+<!-- Verification: one form per role, reviewed by the student admin. -->
+<div class="acct-view hidden" id="verify-view" role="dialog" aria-label="Account verification">
+  <div class="acct-card acct-wide">
+    <div class="acct-title">Verification <span id="verify-status" class="acct-status">Not submitted</span></div>
+    <div id="verify-driver" hidden>
+      <div class="acct-row2">
+        <div><label class="acct-label" for="vd-name">Full name (must match license)</label>
+        <input type="text" id="vd-name" class="acct-input" maxlength="80" autocomplete="name"></div>
+        <div><label class="acct-label" for="vd-license">License number</label>
+        <input type="text" id="vd-license" class="acct-input" maxlength="30"></div>
+      </div>
+      <span class="acct-label">License photocopy</span>
+      <input type="file" id="vd-license-photo" class="acct-file" accept="image/*">
+      <div class="acct-row2">
+        <div><span class="acct-label">Payment account</span>
+        <div class="seg" id="vd-pay" role="group" aria-label="Payment provider">
+          <button type="button" data-v="gcash" class="on">GCash</button>
+          <button type="button" data-v="bank">Bank</button>
+        </div></div>
+        <div><label class="acct-label" for="vd-academy">Academy ID (optional)</label>
+        <input type="text" id="vd-academy" class="acct-input" maxlength="30"></div>
+      </div>
+      <div class="acct-row2">
+        <div><label class="acct-label" for="vd-pay-name">Account name (must match your name)</label>
+        <input type="text" id="vd-pay-name" class="acct-input" maxlength="80"></div>
+        <div><label class="acct-label" for="vd-pay-no">Account number</label>
+        <input type="text" id="vd-pay-no" class="acct-input" maxlength="40" inputmode="numeric"></div>
+      </div>
+      <div class="acct-row2">
+        <div><label class="acct-label" for="vd-plate">PUV plate number</label>
+        <input type="text" id="vd-plate" class="acct-input" maxlength="12"></div>
+        <div><label class="acct-label" for="vd-operator">Operator name</label>
+        <input type="text" id="vd-operator" class="acct-input" maxlength="80"></div>
+      </div>
+      <div class="acct-row2">
+        <div><label class="acct-label" for="vd-case">Case number</label>
+        <input type="text" id="vd-case" class="acct-input" maxlength="40"></div>
+        <div><label class="acct-label" for="vd-route">Route</label>
+        <input type="text" id="vd-route" class="acct-input" maxlength="40" placeholder="e.g. 13C"></div>
+      </div>
+      <span class="acct-label">LTFRB certificate (signed by operator)</span>
+      <input type="file" id="vd-ltfrb" class="acct-file" accept="image/*">
+      <span class="acct-label">OR/CR image</span>
+      <input type="file" id="vd-orcr" class="acct-file" accept="image/*">
+      <span class="acct-label">Operator ID with signatures</span>
+      <input type="file" id="vd-operator-id" class="acct-file" accept="image/*">
+      <span class="acct-label">CPC decision (if any)</span>
+      <input type="file" id="vd-cpc" class="acct-file" accept="image/*">
+    </div>
+    <div id="verify-passenger" hidden>
+      <span class="acct-label">Verification method</span>
+      <div class="seg" id="vp-method" role="group" aria-label="Passenger verification method">
+        <button type="button" data-v="school-id" class="on">School ID</button>
+        <button type="button" data-v="gov-id">Gov ID</button>
+        <button type="button" data-v="portal">Portal</button>
+      </div>
+      <div id="vp-school-wrap">
+        <span class="acct-label">Clear photo of your school ID</span>
+        <input type="file" id="vp-school" class="acct-file" accept="image/*">
+      </div>
+      <div id="vp-gov-wrap" hidden>
+        <span class="acct-label">Clear photo of a government ID</span>
+        <input type="file" id="vp-gov" class="acct-file" accept="image/*">
+      </div>
+      <div id="vp-portal-wrap" hidden>
+        <label class="acct-label" for="vp-student-id">Student ID number</label>
+        <input type="text" id="vp-student-id" class="acct-input" maxlength="30">
+        <label class="acct-label" for="vp-dob">Date of birth</label>
+        <input type="date" id="vp-dob" class="acct-input">
+      </div>
+    </div>
+    <div class="acct-err hidden" id="verify-err" role="alert"></div>
+    <div class="acct-ok hidden" id="verify-ok" role="status"></div>
+    <div class="acct-actions">
+      <button type="button" class="acct-ghost" id="verify-cancel">Close</button>
+      <button type="button" class="acct-primary" id="verify-submit">Submit for review</button>
+    </div>
+  </div>
+</div>
+
+<!-- Account panel: everything about your account lives here — profile,
+     verification state, settings, logout, delete. Settings keeps one row
+     that opens this panel, so map settings stay about the map. -->
+<div class="acct-view hidden" id="profile-view" role="dialog" aria-label="My account">
+  <div class="acct-card">
+    <div class="acct-title">My account</div>
+    <div class="prof-row">
+      <img id="prof-pfp" class="acct-pfp" alt="My profile picture" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='32' fill='%23e4e7ec'/%3E%3Ccircle cx='32' cy='24' r='11' fill='%239aa5b5'/%3E%3Cpath d='M12 56c3-12 11-18 20-18s17 6 20 18' fill='%239aa5b5'/%3E%3C/svg%3E">
+      <div><div class="prof-nick" id="prof-nick">…</div><div class="prof-role" id="prof-role">…</div></div>
+    </div>
+    <div class="prof-line" id="prof-status">…</div>
+    <div class="acct-err hidden" id="profile-err" role="alert"></div>
+    <div class="acct-manage hidden" id="account-manage">
+      <label class="acct-label" for="set-nick">Nickname</label>
+      <input type="text" id="set-nick" class="acct-input" maxlength="24">
+      <label class="acct-label" for="set-email">Email</label>
+      <input type="email" id="set-email" class="acct-input" maxlength="120">
+      <span class="acct-label">Profile picture</span>
+      <div class="acct-pfp-row">
+            <img id="set-pfp-preview" class="acct-pfp" alt="Profile picture preview" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='32' fill='%23e4e7ec'/%3E%3Ccircle cx='32' cy='24' r='11' fill='%239aa5b5'/%3E%3Cpath d='M12 56c3-12 11-18 20-18s17 6 20 18' fill='%239aa5b5'/%3E%3C/svg%3E">
+        <input type="file" id="set-pfp" class="acct-file" accept="image/*" aria-label="Choose new profile picture">
+      </div>
+      <div class="acct-err hidden" id="set-err" role="alert"></div>
+      <div class="acct-ok hidden" id="set-ok" role="status"></div>
+      <div class="acct-actions">
+        <button type="button" class="acct-primary" id="set-save">Save changes</button>
+      </div>
+      <label class="acct-label" for="set-cur">Change password</label>
+      <input type="password" id="set-cur" class="acct-input" autocomplete="current-password" placeholder="Current password">
+      <input type="password" id="set-next" class="acct-input" autocomplete="new-password" placeholder="New password (8+ characters)" style="margin-top:8px">
+      <div class="acct-actions">
+        <button type="button" class="acct-ghost" id="set-pw">Change password</button>
+      </div>
+      <div class="prof-line" id="set-verify-line">Not verified yet.</div>
+      <div class="acct-actions">
+        <button type="button" class="acct-ghost" id="set-verify-btn">Verify account</button>
+        <button type="button" class="acct-ghost" id="set-logout">Log out</button>
+      </div>
+      <label class="acct-label" for="set-del-pw">Delete account (type password, tap twice)</label>
+      <input type="password" id="set-del-pw" class="acct-input" autocomplete="current-password" placeholder="Password to confirm">
+      <div class="acct-actions">
+        <button type="button" class="acct-ghost" id="set-delete">Delete account</button>
+      </div>
+    </div>
+    <div class="acct-actions">
+      <button type="button" class="acct-ghost" id="profile-close">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- Tutorial tour: 5-step first-run guide, re-openable anytime from
+     Settings > How to use (or ?tour=1). One idea per step, dots + Skip
+     on every screen, nothing leaves the device. -->
+<div class="tour-view hidden" id="tour-view">
+  <div class="tour-card" id="tour-modal" role="dialog" aria-modal="true" aria-labelledby="tour-title">
+    <div class="tour-eyebrow" id="tour-eyebrow">Step 1 of 5</div>
+    <h2 class="tour-title" id="tour-title" tabindex="-1">See live jeeps around you</h2>
+    <p class="tour-body" id="tour-body"></p>
+    <div class="tour-dots" id="tour-dots" role="group" aria-label="Tutorial progress"></div>
+    <div class="tour-actions">
+      <button type="button" class="tour-back" id="tour-back">Back</button>
+      <button type="button" class="tour-skip" id="tour-skip">Skip</button>
+      <button type="button" class="tour-next" id="tour-next">Next</button>
+    </div>
+  </div>
+  <div class="tour-veil" id="tour-veil-t"></div>
+  <div class="tour-veil" id="tour-veil-b"></div>
+  <div class="tour-veil" id="tour-veil-l"></div>
+  <div class="tour-veil" id="tour-veil-r"></div>
+  <div class="tour-hole" id="tour-hole"></div>
+  <div class="tour-card tour-tip" id="tour-tip" role="dialog" aria-modal="true" aria-labelledby="tour-title-tip">
+    <div class="tour-eyebrow" id="tour-eyebrow-tip">Step 2 of 5</div>
+    <h2 class="tour-title" id="tour-title-tip" tabindex="-1"></h2>
+    <p class="tour-body" id="tour-body-tip"></p>
+    <div class="tour-dots" id="tour-dots-tip" role="group" aria-label="Tutorial progress"></div>
+    <div class="tour-actions">
+      <button type="button" class="tour-back" id="tour-back-tip">Back</button>
+      <button type="button" class="tour-skip" id="tour-skip-tip">Skip</button>
+      <button type="button" class="tour-next" id="tour-next-tip">Next</button>
+    </div>
+  </div>
+</div>
+
+<!-- Update banner: hidden until a newer service worker takes over. -->
+<div class="update-banner hidden" id="update-banner" role="status">
+  <span>New version ready.</span>
+  <button type="button" id="update-reload">Update now</button>
+</div>
+
+<div class="app">  <main class="map-wrap">
+    <div id="map" role="application" aria-label="Mapa sa mga sakyanan · interactive map of live vehicle positions and traffic"></div>
+    <div class="search-wrap" id="search-wrap">
+      <span class="search-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16.5 16.5 21 21" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
+      <input type="search" id="place-search" class="place-search" placeholder="Search a place in Cebu… (e.g. SM Seaside)" aria-label="Search a place in Cebu" autocomplete="off">
+      <button type="button" id="search-clear" class="search-clear" aria-label="Clear search" hidden>✕</button>
+      <div class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden></div>
+    </div>
+    <button type="button" id="locate-btn" class="locate-btn" aria-label="Center map on my location"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="7" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 1.5v3.5M12 19v3.5M1.5 12H5M19 12h3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+    <p class="map-note"><strong>Viewers share nothing</strong> · Sharers are pseudonymous · <strong>Live every 2s</strong></p>
+  </main>
+
+  <aside class="panel" aria-label="Transit information panel">
+    <button type="button" class="sheet-handle" id="sheet-handle" aria-label="Adjust panel (drag or tap to expand)"><span class="sheet-grip" aria-hidden="true"></span></button>
+    <header class="brand-bar">
+      <div>
+        <div class="brand-title">Sakay Cebu <span class="sub-inline">· Smart Mobility for All</span></div>
+        <div class="brand-sub">Live transit &amp; traffic · crowdsourced · <span id="feed-city">Cebu City</span></div>
+      </div>
+      <div class="header-controls">
+        <span id="live-dot" class="live-dot" role="img" aria-label="Live data indicator"></span>
+        <span id="last-update" class="brand-sub">connecting…</span>
+        <button type="button" id="offline-badge" class="offline-badge" aria-label="Offline. Activate to retry sync now.">Offline · cached data</button>
+        <button id="settings-toggle" type="button" class="settings-btn" aria-expanded="false" aria-controls="settings-panel">Settings</button>
+        <button id="account-btn" type="button" class="settings-btn" aria-label="Account: sign in or manage profile">Sign in</button>
+      </div>
+    </header>
+
+    <div class="statusbar" id="statusbar">
+      <span id="feed-label">Cebu City · live crowd</span>
+      <span class="sep"></span>
+      <span class="stats"><span id="veh-count">0</span> shared · <span id="geo-count">0</span> nearby</span>
+    </div>
+
+    <div class="sheet-body" id="sheet-body">
+    <!-- Share card: one button + one status line. Role, route label, plate
+         and install live in Settings; an unconfigured tap shares
+         anonymously (rotating pseudonym, nothing stored). -->
+    <div class="contrib-bar" id="contrib-bar">
+      <button type="button" class="btn-contrib" id="contrib-btn" aria-pressed="false">Share my location</button>
+      <div class="contrib-sub" id="contrib-sub" role="status">Anonymous · off in one tap</div>
+      <div class="contrib-rolesw">
+        <span class="contrib-rolesw-label" id="contrib-rolesw-label">Sharing as Driver</span>
+        <button type="button" class="contrib-rolesw-btn" id="contrib-rolesw-btn">Switch to Passenger</button>
+      </div>
+    </div>
+
+    <div id="settings-panel" class="settings-panel" hidden>
+      <div class="settings-rows">
+        <div class="set-row">
+          <div>
+            <div class="set-label">Account</div>
+            <div class="set-hint" id="account-hint">Optional: nickname + picture on your pin</div>
+          </div>
+          <button type="button" class="contrib-role" id="account-open-btn" aria-label="Open account">Sign in</button>
+        </div>
+        <div class="set-row">
+          <div>
+            <div class="set-label">How to use</div>
+            <div class="set-hint" id="tutorial-hint">Step-by-step tour of the app</div>
+          </div>
+          <button type="button" class="contrib-role" id="tutorial-open-btn" aria-haspopup="dialog">Open tutorial</button>
+        </div>
+        <div class="set-row">
+          <div>
+            <div class="set-label">Sharing role</div>
+            <div class="set-hint">Passengers ride; drivers share their jeep</div>
+          </div>
+          <div class="seg" id="role-seg" role="group" aria-label="Sharing role">
+            <button type="button" data-v="driver" class="on">Driver</button>
+            <button type="button" data-v="passenger">Passenger</button>
+          </div>
+        </div>
+        <div class="set-row">
+          <div>
+            <div class="set-label">App version</div>
+            <div class="set-hint" id="app-version-hint">Checking…</div>
+          </div>
+        </div>
+        <div class="set-row">
+          <div>
+            <div class="set-label">Map data</div>
+            <div class="set-hint"><a class="map-credit-link" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer noopener">© OpenStreetMap contributors</a></div>
+          </div>
+        </div>
+        <div class="set-row">
+          <div>
+            <div class="set-label">My location</div>
+            <div class="set-hint">GPS uses your device; map view uses the map center for distances</div>
+          </div>
+          <div class="seg" id="center-seg" role="group" aria-label="My location source">
+            <button type="button" data-v="device" class="on">GPS</button>
+            <button type="button" data-v="map">Map view</button>
+          </div>
+        </div>
+        <div class="set-row">
+          <div>
+            <div class="set-label">Route label</div>
+            <div class="set-hint">Optional tag on your anonymous probe</div>
+          </div>
+          <input type="text" id="contrib-route-input" class="contrib-route-input" placeholder="Route, e.g. 13C" aria-label="Jeepney route code" maxlength="8" autocomplete="off">
+        </div>
+        <div class="set-row" id="driver-id-row">
+          <div>
+            <div class="set-label">Plate number</div>
+            <div class="set-hint">Drivers only · saved on this device</div>
+          </div>
+          <div class="contrib-id-row">
+            <input type="text" id="driver-plate-input" class="contrib-id-input" placeholder="ABC 1234" maxlength="12" autocomplete="off" aria-label="License plate number">
+            <span class="contrib-id-status none" id="driver-id-status">Not registered</span>
+          </div>
+        </div>
+        <div class="set-row">
+          <div>
+            <div class="set-label">Route line</div>
+            <div class="set-hint">Road path and ETA use a free router; straight line sends nothing</div>
+          </div>
+          <div class="seg" id="roads-seg" role="group" aria-label="Route line">
+            <button type="button" data-v="roads" class="on">Roads</button>
+            <button type="button" data-v="straight">Straight</button>
+          </div>
+        </div>
+        <div class="set-row">
+          <div>
+            <div class="set-label">Test vehicles</div>
+            <div class="set-hint">Badged demo jeeps for trying the app; never counted as real</div>
+          </div>
+          <div class="seg" id="demo-seg" role="group" aria-label="Test vehicles">
+            <button type="button" data-v="off" class="on">Off</button>
+            <button type="button" data-v="on">On</button>
+          </div>
+        </div>
+        <div class="set-row">
+          <div>
+            <div class="set-label">Theme</div>
+            <div class="set-hint">Auto follows your device setting</div>
+          </div>
+          <div class="seg" id="theme-seg" role="group" aria-label="Color theme">
+            <button type="button" data-v="auto">Auto</button>
+            <button type="button" data-v="light">Light</button>
+            <button type="button" data-v="dark">Dark</button>
+          </div>
+        </div>
+        <div class="set-row">
+          <div>
+            <div class="set-label">Traffic lines</div>
+            <div class="set-hint">Congestion colors painted on route corridors</div>
+          </div>
+          <div class="seg" id="traffic-seg" role="group" aria-label="Traffic lines">
+            <button type="button" data-v="on" class="on">On</button>
+            <button type="button" data-v="off">Off</button>
+          </div>
+        </div>
+        <div class="set-row">
+          <div>
+            <div class="set-label">Offline use</div>
+            <div class="set-hint" id="offline-hint">Checking saved data…</div>
+          </div>
+        </div>
+        <div class="set-row">
+          <div>
+            <div class="set-label">Route</div>
+            <div class="set-hint" id="current-route-hint">No route selected</div>
+          </div>
+          <button type="button" class="change-route-btn" id="change-route-btn">Change</button>
+        </div>
+        <div class="set-row">
+          <div>
+            <div class="set-label">Install app</div>
+            <div class="set-hint">Add Sakay Cebu to your home screen</div>
+          </div>
+          <button id="install-btn" type="button" class="settings-btn" hidden>Install</button>
+        </div>
+      </div>
+      <div class="driver-reg-section" id="driver-reg-section">
+        <div class="driver-reg-title">Driver Registration</div>
+        <div class="set-hint">Pilot study only: registration does not affect live sharing.</div>
+        <div class="driver-reg-form" id="driver-reg-form">
+          <div class="driver-reg-row">
+            <label class="driver-reg-label" for="reg-name">Full name</label>
+            <input type="text" id="reg-name" class="driver-reg-input" placeholder="Juan Dela Cruz" maxlength="80" autocomplete="name">
+          </div>
+          <div class="driver-reg-row">
+            <label class="driver-reg-label" for="reg-plate">License plate number</label>
+            <input type="text" id="reg-plate" class="driver-reg-input" placeholder="ABC 1234" maxlength="12" autocomplete="off">
+          </div>
+          <div class="driver-reg-row">
+            <label class="driver-reg-label" for="reg-phone">Phone (optional)</label>
+            <input type="tel" id="reg-phone" class="driver-reg-input" placeholder="0917 123 4567" maxlength="20" autocomplete="tel">
+          </div>
+          <div class="driver-reg-actions">
+            <button type="button" class="driver-reg-cancel" id="reg-cancel">Cancel</button>
+            <button type="button" class="driver-reg-submit" id="reg-submit">Register</button>
+          </div>
+          <div class="driver-reg-msg hidden" id="reg-msg"></div>
+        </div>
+      </div>
+      <a href="/admin.html" class="admin-link" id="admin-link">Admin Panel - Driver Verification</a>
+      <p class="privacy-note" id="roads-note"><b>Road routing:</b> when you select a vehicle, its route line follows real Cebu streets and the ETA uses actual road distance (via the free OSRM router). To draw that path, your position and the vehicle's position are sent for <b>that one route only</b> · nothing is stored, and no route is requested until you tap a vehicle. Choose <b>Straight</b> to keep routing fully off.</p>
+      <p class="privacy-note" id="demo-note"><b>Demo mode:</b> adds clearly-badged <b>test vehicles riding real Cebu jeepney routes</b> (02B, 13C, 10M…) so you can watch ETA &amp; distance update every 2 s. They are <b>not real drivers</b>, never count toward traffic, and disappear when you turn it off. <b>Zero-knowledge viewing:</b> geofencing runs entirely in your browser; your GPS never leaves this device unless you press Share.</p>
+    </div>
+
+    <div class="controls">
+      <div class="seg sort-seg" id="sort-seg" role="group" aria-label="Sort vehicles">
+        <button type="button" data-v="recent" class="on" title="Most recently updated first">Recent</button>
+        <button type="button" data-v="nearest" title="Closest to you first">Nearest</button>
+        <button type="button" data-v="fastest" title="Fastest moving first · less traffic around them">Fastest</button>
+      </div>
+    </div>
+
+    <div class="corridor-strip" id="place-strip" role="group" aria-label="Cebu terminals and stations quick jump"></div>
+
+    <div class="traffic-summary" id="traffic-summary" role="status" aria-live="polite"></div>
+
+    <div class="plans-section" id="plans-section" hidden>
+      <div class="plans-header">
+        <span class="plans-title">Planned jeep trips</span>
+        <button type="button" class="plans-add-btn" id="plans-add-btn" aria-label="Plan a new jeep trip">+ Plan a trip</button>
+      </div>
+      <div class="plan-form" id="plan-form" hidden>
+        <div class="plan-form-row">
+          <label class="plan-label" for="plan-route">Jeepney route</label>
+          <input type="text" id="plan-route" class="plan-input" list="plan-route-list" placeholder="Type or pick, e.g. 13C" maxlength="8" autocomplete="off">
+          <datalist id="plan-route-list">
+            <option value="02B">02B · South Bus → Colon</option>
+            <option value="13C">13C · Talamban → Colon</option>
+            <option value="10M">10M · Bulacao → SM City</option>
+            <option value="14D">14D · Ayala → Colon</option>
+            <option value="03Q">03Q · Ayala → SM City</option>
+            <option value="62B">62B · Pit-os → Carbon</option>
+          </datalist>
+        </div>
+        <div class="plan-form-row">
+          <span class="plan-label" id="plan-dir-label">Which way?</span>
+          <div class="seg" id="plan-dir-seg" role="group" aria-labelledby="plan-dir-label">
+            <button type="button" data-v="outbound" class="on">Going</button>
+            <button type="button" data-v="return">Coming back</button>
+          </div>
+        </div>
+        <div class="plan-form-row">
+          <label class="plan-label" for="plan-streets">Streets you pass</label>
+          <input type="text" id="plan-streets" class="plan-input" placeholder="e.g. Colon St → Osmeña Blvd" maxlength="80" autocomplete="off">
+        </div>
+        <div class="plan-form-row">
+          <label class="plan-label" for="plan-depart">What time do you leave?</label>
+          <input type="time" id="plan-depart" class="plan-input">
+        </div>
+        <div class="plan-form-row">
+          <label class="plan-label" for="plan-trip-len">How long is the trip? (minutes)</label>
+          <input type="number" id="plan-trip-len" class="plan-input" placeholder="45" min="5" max="240">
+        </div>
+        <div class="plan-form-row">
+          <label class="plan-label" for="plan-seats">Free seats (optional)</label>
+          <input type="number" id="plan-seats" class="plan-input" placeholder="e.g. 20" min="1" max="60">
+        </div>
+        <div class="plan-form-row">
+          <label class="plan-label" for="plan-notes">Extra notes (optional)</label>
+          <input type="text" id="plan-notes" class="plan-input" placeholder="e.g. via Fuente, aircon" maxlength="60" autocomplete="off">
+        </div>
+        <div class="plan-form-row">
+          <span class="plan-label" id="plan-days-label">Which days?</span>
+          <div class="plan-days" id="plan-days" role="group" aria-labelledby="plan-days-label">
+            <button type="button" class="plan-day" data-d="Mon" aria-pressed="false" aria-label="Monday">M</button>
+            <button type="button" class="plan-day" data-d="Tue" aria-pressed="false" aria-label="Tuesday">T</button>
+            <button type="button" class="plan-day" data-d="Wed" aria-pressed="false" aria-label="Wednesday">W</button>
+            <button type="button" class="plan-day" data-d="Thu" aria-pressed="false" aria-label="Thursday">T</button>
+            <button type="button" class="plan-day" data-d="Fri" aria-pressed="false" aria-label="Friday">F</button>
+            <button type="button" class="plan-day" data-d="Sat" aria-pressed="false" aria-label="Saturday">S</button>
+            <button type="button" class="plan-day" data-d="Sun" aria-pressed="false" aria-label="Sunday">S</button>
+          </div>
+        </div>
+        <div class="plan-form-row">
+          <span class="plan-label" id="plan-recurring-label">Repeat</span>
+          <label class="plan-toggle"><input type="checkbox" id="plan-recurring" aria-labelledby="plan-recurring-label"> Yes, repeat every week</label>
+        </div>
+        <div class="plan-form-actions">
+          <button type="button" class="plan-cancel" id="plan-cancel">Cancel</button>
+          <button type="button" class="plan-save" id="plan-save">Save Plan</button>
+        </div>
+      </div>
+      <ul class="plan-list" id="plan-list" aria-label="Saved route plans" aria-live="polite"></ul>
+    </div>
+
+    <ul id="vehicle-list" tabindex="-1" aria-label="Vehicle list" aria-live="polite">
+      <li class="loading"><span class="loading-dots">Loading live data</span></li>
+    </ul>
+    </div><!-- /.sheet-body -->
+  </aside>
+</div>
+
+<!-- defer: paint HTML/CSS first, then run vendor + app in order. No inline
+     script depends on them, and neither uses document.write, so this is
+     pure first-paint win on slow terminals. -->
+<script defer src="vendor/leaflet.js"></script>
+<script defer src="app.js?v=57"></script>
+</body>
+</html>

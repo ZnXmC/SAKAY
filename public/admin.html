@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sakay Cebu · Admin Panel</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#101826">
+<style>
+:root { --bg:#f3f4f7;--card:#fff;--ink:#171a21;--muted:#5d6470;--brand:#1557d0;--navy:#101826;--line:rgba(15,20,35,.09);--good:#0e7a44;--bad:#b3261e;--warn:#96601a;--radius:14px; }
+html[data-theme="dark"]{--bg:#0b0f16;--card:#1c222e;--ink:#eef1f6;--muted:#9aa5b5;--brand:#6f9ef5;--navy:#0b0f16;--line:rgba(238,241,246,.10);--good:#3ecf8e;--bad:#f46d5d;--warn:#e5b76a; }
+*{box-sizing:border-box}html,body{height:100%}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);font-size:16px;line-height:1.5;-webkit-font-smoothing:antialiased}
+.wrap{max-width:900px;margin:0 auto;padding:20px 16px}
+h1{font-size:22px;font-weight:800;margin:0 0 4px;color:var(--navy)}
+.sub{font-size:13px;color:var(--muted);margin-bottom:20px}
+.login-box{background:var(--card);border:1.5px solid var(--line);border-radius:var(--radius);padding:24px;max-width:360px;margin:60px auto}
+.login-box h2{margin:0 0 12px;font-size:18px}
+.login-box input{width:100%;font:inherit;font-size:16px;padding:12px;border:1.5px solid var(--line);border-radius:10px;margin-bottom:12px;background:var(--card);color:var(--ink)}
+.login-box input:focus{outline:3px solid var(--brand)}
+.login-box button{width:100%;font:inherit;font-size:15px;font-weight:800;padding:12px;border:none;border-radius:10px;background:var(--brand);color:#fff;cursor:pointer}
+.login-box button:hover{filter:brightness(.94)}
+.login-box .err{color:var(--bad);font-size:13px;margin-top:8px}
+.hidden{display:none !important}
+.toolbar{display:flex;gap:10px;align-items:center;margin-bottom:16px;flex-wrap:wrap}
+.toolbar input{flex:1;min-width:200px;font:inherit;font-size:14px;padding:10px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
+.toolbar button{font:inherit;font-size:13px;font-weight:700;padding:10px 16px;border:none;border-radius:10px;cursor:pointer}
+.btn-refresh{background:var(--brand);color:#fff}
+.btn-logout{background:var(--card);color:var(--muted);border:1.5px solid var(--line) !important}
+.stats{font-size:13px;color:var(--muted);padding:8px 0}
+.warn-banner{background:#fdf0dc;color:#7a4a00;border-radius:10px;padding:10px 14px;font-size:13px;font-weight:700;margin-bottom:14px}
+html[data-theme="dark"] .warn-banner{background:rgba(150,96,26,.26);color:#ecc07a}
+.tabs{display:flex;gap:8px;margin-bottom:14px}
+.tabs button{font:inherit;font-size:14px;font-weight:800;padding:10px 18px;min-height:44px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);color:var(--muted);cursor:pointer}
+.tabs button.on{background:var(--brand);border-color:var(--brand);color:#fff}
+table{width:100%;border-collapse:collapse;background:var(--card);border-radius:var(--radius);overflow:hidden;box-shadow:0 2px 10px rgba(15,20,35,.08)}
+th{text-align:left;padding:12px 14px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:var(--muted);background:var(--bg);border-bottom:1.5px solid var(--line)}
+td{padding:10px 14px;font-size:14px;border-bottom:1px solid var(--line);vertical-align:middle}
+tr:last-child td{border-bottom:none}
+.status-badge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700}
+.status-pending{background:#fdf0dc;color:#7a4a00}
+.status-verified,.status-approved{background:#e2f2e8;color:#14532d}
+.status-rejected{background:#fbe5e2;color:#8c1d18}
+html[data-theme="dark"] .status-pending{background:rgba(150,96,26,.26);color:#ecc07a}
+html[data-theme="dark"] .status-verified,html[data-theme="dark"] .status-approved{background:rgba(14,122,68,.24);color:#5fd39a}
+html[data-theme="dark"] .status-rejected{background:rgba(180,40,30,.24);color:#ff8f81}
+.actions button{font:inherit;font-size:12px;font-weight:700;padding:5px 10px;border:none;border-radius:8px;cursor:pointer;margin-right:4px}
+.act-approve{background:#e2f2e8;color:#14532d}
+.act-reject{background:#fbe5e2;color:#8c1d18}
+.act-delete{background:var(--card);color:var(--bad);border:1.5px solid var(--line) !important}
+.act-view{background:var(--card);color:var(--brand);border:1.5px solid var(--line) !important}
+html[data-theme="dark"] .act-approve{background:rgba(14,122,68,.24);color:#5fd39a}
+html[data-theme="dark"] .act-reject{background:rgba(180,40,30,.24);color:#ff8f81}
+.note-input{width:120px;font:inherit;font-size:12px;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
+.empty{padding:40px;text-align:center;color:var(--muted)}
+.lto-link{color:var(--brand);font-size:12px;text-decoration:none}
+.lto-link:hover{text-decoration:underline}
+.detail{background:var(--card);border:1.5px solid var(--line);border-radius:var(--radius);padding:18px;margin-top:14px}
+.detail h3{margin:0 0 10px;font-size:16px}
+.detail dl{display:grid;grid-template-columns:150px 1fr;gap:4px 12px;font-size:13px;margin:0 0 12px}
+.detail dt{color:var(--muted);font-weight:700}
+.detail dd{margin:0;word-break:break-word}
+.doc-list{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.doc-list button{font:inherit;font-size:12px;font-weight:700;padding:8px 12px;min-height:44px;border-radius:8px;border:1.5px solid var(--line);background:var(--card);color:var(--brand);cursor:pointer}
+.doc-view img{max-width:100%;border-radius:10px;border:1.5px solid var(--line);margin-top:8px}
+.pfp-thumb{width:44px;height:44px;border-radius:50%;object-fit:cover;background:var(--bg)}
+@media(max-width:600px){td,th{padding:8px 10px;font-size:12px}.actions{display:flex;flex-wrap:wrap;gap:4px}.detail dl{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Sakay Cebu · Admin Panel</h1>
+  <p class="sub">Driver plate registry + account verification review. <a href="https://ltotrackeronline.ph" target="_blank" rel="noopener" class="lto-link">ltotrackeronline.ph ↗</a></p>
+
+  <div id="login-view">
+    <div class="login-box">
+      <h2>Admin Login</h2>
+      <input type="text" id="user-input" placeholder="Admin username" autocomplete="username">
+      <input type="password" id="pass-input" placeholder="Admin password" autocomplete="current-password">
+      <button id="login-btn">Log in</button>
+      <div id="login-err" class="err hidden"></div>
+    </div>
+  </div>
+
+  <div id="admin-view" class="hidden">
+    <div id="cfg-warn" class="warn-banner hidden">Server admin credentials are not configured (using dev defaults). Set SAKAY_ADMIN_USER + SAKAY_ADMIN_PASS on the server.</div>
+    <div class="tabs" role="group" aria-label="Admin sections">
+      <button type="button" id="tab-drivers" class="on">Drivers</button>
+      <button type="button" id="tab-verify">Verifications <span id="verify-count"></span></button>
+    </div>
+
+    <div id="drivers-pane">
+      <div class="toolbar">
+        <input type="search" id="search-input" placeholder="Search by name or plate...">
+        <button class="btn-refresh" id="refresh-btn">Refresh</button>
+        <button class="btn-logout" id="logout-btn">Log out</button>
+      </div>
+      <div class="stats" id="stats"></div>
+      <table>
+        <thead><tr><th>Plate</th><th>Name</th><th>Phone</th><th>Status</th><th>Registered</th><th>Actions</th></tr></thead>
+        <tbody id="driver-tbody"></tbody>
+      </table>
+      <div class="empty hidden" id="empty-msg">No drivers registered yet.</div>
+    </div>
+
+    <div id="verify-pane" class="hidden">
+      <div class="toolbar">
+        <input type="search" id="verify-search" placeholder="Search by nickname, role or type...">
+        <button class="btn-refresh" id="verify-refresh-btn">Refresh</button>
+        <button class="btn-logout" id="verify-logout-btn">Log out</button>
+      </div>
+      <div class="stats" id="verify-stats"></div>
+      <table>
+        <thead><tr><th>Nickname</th><th>Role</th><th>Type</th><th>Status</th><th>Updated</th><th>Actions</th></tr></thead>
+        <tbody id="verify-tbody"></tbody>
+      </table>
+      <div class="empty hidden" id="verify-empty">No verification requests.</div>
+      <div class="detail hidden" id="verify-detail"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var TOKEN_KEY = 'sakay-admin-token';
+  var token = '';
+  var allDrivers = [];
+  var allItems = [];
+
+  function $(id) { return document.getElementById(id); }
+  function authHeaders(extra) {
+    var h = extra || {};
+    h.Authorization = 'Bearer ' + token;
+    h.Accept = 'application/json';
+    return h;
+  }
+  function esc(s) { var d = document.createElement('div'); d.textContent = (s == null ? '' : String(s)); return d.innerHTML; }
+  function fmtDate(ts) {
+    if (!ts) return '—';
+    var d = new Date(ts);
+    return d.toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }) + ' ' +
+      d.toLocaleTimeString('en-PH', { hour: '2-digit', minute: '2-digit' });
+  }
+  function loadToken() { try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; } }
+  function saveToken(t) { try { localStorage.setItem(TOKEN_KEY, t); } catch (e) {} }
+  function dropToken() { try { localStorage.removeItem(TOKEN_KEY); } catch (e) {} }
+
+  /* ----- login ----- */
+  function showLogin(err) {
+    $('admin-view').classList.add('hidden');
+    $('login-view').classList.remove('hidden');
+    var e = $('login-err');
+    if (err) { e.textContent = err; e.classList.remove('hidden'); }
+    else e.classList.add('hidden');
+  }
+  function showAdmin() {
+    $('login-view').classList.add('hidden');
+    $('admin-view').classList.remove('hidden');
+    refreshDrivers();
+    refreshVerify();
+    fetch('/api/accounts?ping=1', { headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.json(); }).then(function (j) {
+        if (j && !j.adminConfigured) $('cfg-warn').classList.remove('hidden');
+      }).catch(function () {});
+  }
+  function doLogin() {
+    var u = $('user-input').value.trim(), p = $('pass-input').value;
+    if (!u || !p) { showLogin('Enter username and password'); return; }
+    var btn = $('login-btn');
+    if (btn && btn.disabled) return; // double-tap guard: one login at a time
+    if (btn) btn.disabled = true;
+    fetch('/api/accounts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ action: 'admin-login', user: u, pass: p })
+    }).then(function (r) { return r.json().then(function (j) { return { status: r.status, body: j }; }); })
+      .then(function (r) {
+        if (btn) btn.disabled = false;
+        if (r.status === 200 && r.body && r.body.token) {
+          token = r.body.token;
+          saveToken(token);
+          showAdmin();
+        } else showLogin((r.body && r.body.error) || 'Login failed');
+      }).catch(function () { if (btn) btn.disabled = false; showLogin('Network error'); });
+  }
+
+  /* ----- drivers pane (plate registry, unchanged behavior) ----- */
+  function fetchDrivers() {
+    return fetch('/api/drivers', { headers: authHeaders() }).then(function (r) {
+      if (r.status === 401) { logout(); return null; }
+      return r.json();
+    });
+  }
+  function renderDrivers(filter) {
+    var q = (filter || '').toLowerCase();
+    var list = q ? allDrivers.filter(function (d) {
+      return d.name.toLowerCase().indexOf(q) !== -1 || d.plate.toLowerCase().indexOf(q) !== -1;
+    }) : allDrivers;
+    var pending = allDrivers.filter(function (d) { return d.status === 'pending'; }).length;
+    var verified = allDrivers.filter(function (d) { return d.status === 'verified'; }).length;
+    var rejected = allDrivers.filter(function (d) { return d.status === 'rejected'; }).length;
+    $('stats').textContent = allDrivers.length + ' total · ' + pending + ' pending · ' + verified + ' verified · ' + rejected + ' rejected';
+    var tbody = $('driver-tbody');
+    tbody.innerHTML = '';
+    $('empty-msg').classList.toggle('hidden', list.length > 0);
+    list.forEach(function (d) {
+      var tr = document.createElement('tr');
+      var actions = '';
+      if (d.status === 'pending') {
+        actions = '<button class="act-approve" data-action="approve" data-plate="' + esc(d.plate) + '">Verify</button>' +
+          '<button class="act-reject" data-action="reject" data-plate="' + esc(d.plate) + '">Reject</button>';
+      } else if (d.status === 'verified') {
+        actions = '<button class="act-reject" data-action="reject" data-plate="' + esc(d.plate) + '">Revoke</button>';
+      } else {
+        actions = '<button class="act-approve" data-action="approve" data-plate="' + esc(d.plate) + '">Re-verify</button>';
+      }
+      actions += '<button class="act-delete" data-action="delete" data-plate="' + esc(d.plate) + '">Delete</button>';
+      tr.innerHTML =
+        '<td><strong>' + esc(d.plate) + '</strong></td>' +
+        '<td>' + esc(d.name) + '</td>' +
+        '<td>' + esc(d.phone || '—') + '</td>' +
+        '<td><span class="status-badge status-' + esc(d.status) + '">' + esc(d.status) + '</span></td>' +
+        '<td>' + fmtDate(d.registeredAt) + '</td>' +
+        '<td class="actions">' +
+          '<input type="text" class="note-input" data-plate="' + esc(d.plate) + '" placeholder="Note..." value="' + esc(d.notes || '') + '">' +
+          actions + '</td>';
+      tbody.appendChild(tr);
+    });
+  }
+  function refreshDrivers() {
+    fetchDrivers().then(function (data) {
+      if (!data) return;
+      allDrivers = data.drivers || [];
+      renderDrivers($('search-input').value);
+    });
+  }
+
+  /* ----- verifications pane ----- */
+  function fetchItems() {
+    return fetch('/api/verify?pending=1', { headers: authHeaders() }).then(function (r) {
+      if (r.status === 401) { logout(); return null; }
+      return r.json();
+    });
+  }
+  function refreshVerify() {
+    fetchItems().then(function (data) {
+      if (!data) return;
+      allItems = data.items || [];
+      renderItems();
+    });
+  }
+  function renderItems() {
+    var q = ($('verify-search') && $('verify-search').value || '').toLowerCase();
+    var list = q ? allItems.filter(function (x) {
+      return (x.nick || '').toLowerCase().indexOf(q) !== -1 ||
+        (x.role || '').toLowerCase().indexOf(q) !== -1 ||
+        (x.kind || '').toLowerCase().indexOf(q) !== -1;
+    }) : allItems;
+    var tbody = $('verify-tbody');
+    tbody.innerHTML = '';
+    $('verify-empty').classList.toggle('hidden', list.length > 0);
+    var pend = allItems.filter(function (x) { return x.status === 'pending'; }).length;
+    $('verify-stats').textContent = allItems.length + ' requests · ' + pend + ' pending review';
+    $('verify-count').textContent = pend ? '(' + pend + ')' : '';
+    list.forEach(function (x) {
+      var tr = document.createElement('tr');
+      tr.innerHTML =
+        '<td><strong>' + esc(x.nick || x.uid) + '</strong></td>' +
+        '<td>' + esc(x.role) + '</td>' +
+        '<td>' + esc(x.kind) + '</td>' +
+        '<td><span class="status-badge status-' + esc(x.status) + '">' + esc(x.status) + '</span></td>' +
+        '<td>' + fmtDate(x.updatedAt) + '</td>' +
+        '<td class="actions"><button class="act-view" data-uid="' + esc(x.uid) + '">Review</button></td>';
+      tbody.appendChild(tr);
+    });
+  }
+  function reviewDetail(uid) {
+    var box = $('verify-detail');
+    box.classList.remove('hidden');
+    box.innerHTML = '<p class="stats">Loading…</p>';
+    fetch('/api/verify?uid=' + encodeURIComponent(uid), { headers: authHeaders() })
+      .then(function (r) {
+        if (r.status === 401) { logout(); return null; }
+        return r.json();
+      }).then(function (j) {
+        if (!j) return;
+        if (!j.record) { box.innerHTML = '<p class="stats">Not found.</p>'; return; }
+        var rec = j.record, u = j.user || {};
+        var h = '<h3>' + esc(u.nick || uid) + ' · ' + esc(u.role || '') + '</h3>';
+        h += '<dl>' +
+          '<dt>Username</dt><dd>' + esc(u.username || '—') + '</dd>' +
+          '<dt>Email</dt><dd>' + esc(u.email || '—') + '</dd>' +
+          '<dt>Status</dt><dd>' + esc(rec.status) + ' (account: ' + esc(u.verified || '?') + ')</dd>';
+        var f = rec.form || {};
+        Object.keys(f).forEach(function (k) {
+          var v = f[k];
+          if (v && typeof v === 'object') {
+            Object.keys(v).forEach(function (k2) { h += '<dt>' + esc(k + '.' + k2) + '</dt><dd>' + esc(v[k2]) + '</dd>'; });
+          } else h += '<dt>' + esc(k) + '</dt><dd>' + esc(v) + '</dd>';
+        });
+        if (rec.note) h += '<dt>Admin note</dt><dd>' + esc(rec.note) + '</dd>';
+        h += '</dl>';
+        if (u && u.uid) {
+          h += '<div><button class="act-view" data-pfp="' + esc(u.uid) + '">View profile picture</button> <span id="pfp-slot"></span></div>';
+        }
+        if ((rec.docKeys || []).length) {
+          h += '<div class="doc-list">';
+          rec.docKeys.forEach(function (k) {
+            h += '<button type="button" data-doc="' + esc(uid + ':' + k) + '">' + esc(k) + '</button>';
+          });
+          h += '</div><div class="doc-view" id="doc-view"></div>';
+        }
+        h += '<div class="actions" style="margin-top:12px">' +
+          '<input type="text" class="note-input" id="decide-note" placeholder="Note..." value="' + esc(rec.note || '') + '" style="width:200px">' +
+          '<button class="act-approve" data-decide="approve" data-uid="' + esc(uid) + '">Approve</button>' +
+          '<button class="act-reject" data-decide="reject" data-uid="' + esc(uid) + '">Reject</button>';
+        h += '</div>';
+        box.innerHTML = h;
+        box.scrollIntoView();
+      });
+  }
+  function decide(uid, approve) {
+    var noteEl = $('decide-note');
+    fetch('/api/verify', {
+      method: 'POST',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ action: 'decide', uid: uid, approve: approve, note: noteEl ? noteEl.value : '' })
+    }).then(function (r) { return r.json(); }).then(function () {
+      refreshVerify();
+      reviewDetail(uid);
+    });
+  }
+  function logout() {
+    token = '';
+    dropToken();
+    showLogin();
+  }
+
+  /* ----- wiring ----- */
+  token = loadToken();
+  if (token) {
+    fetch('/api/verify?pending=1', { headers: authHeaders() }).then(function (r) {
+      if (r.status === 200) showAdmin();
+      else showLogin();
+    }).catch(function () { showLogin(); });
+  }
+  $('login-btn').addEventListener('click', doLogin);
+  $('pass-input').addEventListener('keydown', function (e) { if (e.key === 'Enter') doLogin(); });
+  $('user-input').addEventListener('keydown', function (e) { if (e.key === 'Enter') doLogin(); });
+
+  $('tab-drivers').addEventListener('click', function () {
+    $('tab-drivers').classList.add('on');
+    $('tab-verify').classList.remove('on');
+    $('drivers-pane').classList.remove('hidden');
+    $('verify-pane').classList.add('hidden');
+  });
+  $('tab-verify').addEventListener('click', function () {
+    $('tab-verify').classList.add('on');
+    $('tab-drivers').classList.remove('on');
+    $('verify-pane').classList.remove('hidden');
+    $('drivers-pane').classList.add('hidden');
+    refreshVerify();
+  });
+
+  $('refresh-btn').addEventListener('click', refreshDrivers);
+  $('logout-btn').addEventListener('click', logout);
+  $('verify-refresh-btn').addEventListener('click', refreshVerify);
+  $('verify-logout-btn').addEventListener('click', logout);
+  $('search-input').addEventListener('input', function () { renderDrivers(this.value); });
+  $('verify-search').addEventListener('input', function () { renderItems(); });
+
+  $('driver-tbody').addEventListener('click', function (ev) {
+    var btn = ev.target;
+    if (!btn || !btn.getAttribute) return;
+    var action = btn.getAttribute('data-action');
+    var plate = btn.getAttribute('data-plate');
+    if (!action || !plate) return;
+    var noteEl = document.querySelector('.note-input[data-plate="' + plate + '"]');
+    var notes = noteEl ? noteEl.value : '';
+    if (action === 'delete' && !confirm('Delete driver ' + plate + '?')) return;
+    fetch('/api/drivers', {
+      method: 'POST',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ action: action, plate: plate, notes: notes })
+    }).then(function (r) { return r.json(); }).then(function () { refreshDrivers(); });
+  });
+
+  $('verify-tbody').addEventListener('click', function (ev) {
+    var btn = ev.target;
+    if (!btn || !btn.getAttribute) return;
+    var uid = btn.getAttribute('data-uid');
+    if (uid) reviewDetail(uid);
+  });
+
+  $('verify-detail').addEventListener('click', function (ev) {
+    var el = ev.target;
+    if (!el || !el.getAttribute) return;
+    var doc = el.getAttribute('data-doc');
+    if (doc) {
+      var view = $('doc-view');
+      view.innerHTML = '<p class="stats">Loading document…</p>';
+      fetch('/api/verify?doc=' + encodeURIComponent(doc), { headers: authHeaders() })
+        .then(function (r) {
+          if (r.status === 401) { logout(); return null; }
+          return r.json();
+        }).then(function (j) {
+          if (!j) return;
+          if (j.doc) view.innerHTML = '<img alt="Verification document">';
+          var img = view.querySelector('img');
+          if (img && j.doc) img.setAttribute('src', j.doc);
+          else view.innerHTML = '<p class="stats">Document unavailable.</p>';
+        }).catch(function () { view.innerHTML = '<p class="stats">Document unavailable.</p>'; });
+      return;
+    }
+    var pfp = el.getAttribute('data-pfp');
+    if (pfp) {
+      fetch('/api/accounts?u=' + encodeURIComponent(pfp), { headers: authHeaders() })
+        .then(function (r) { return r.json(); }).then(function (j) {
+          var slot = $('pfp-slot');
+          if (j && j.user && j.user.pfp && slot) {
+            slot.innerHTML = '<img class="pfp-thumb" alt="Profile picture">';
+            slot.querySelector('img').setAttribute('src', j.user.pfp);
+          }
+        });
+      return;
+    }
+    var dec = el.getAttribute('data-decide');
+    if (dec) { decide(el.getAttribute('data-uid'), dec === 'approve'); return; }
+  });
+})();
+</script>
+</body>
+</html>

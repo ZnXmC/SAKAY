@@ -1,0 +1,98 @@
+[
+  {
+    "station": "IT Park",
+    "lat": 10.3307983,
+    "lon": 123.9068258,
+    "display": "Cebu I.T. Park, Apas, Cebu City, Central Visayas, 6000, Philippines"
+  },
+  {
+    "station": "Ayala Center Cebu",
+    "lat": 10.3178116,
+    "lon": 123.904585,
+    "display": "Yankee Candle At True Value Center Cebu, Cardinal Rosales Avenue, Cebu Business Park, Luz, Cebu City, Central Visayas, 6000, Philippines"
+  },
+  {
+    "station": "Sacred Heart",
+    "lat": 10.3099666,
+    "lon": 123.9049465,
+    "display": "Sacred Heart School, General Maxilom Avenue, Magpalacir, Lorega, Carreta, Cebu City, Central Visayas, 6000, Philippines"
+  },
+  {
+    "station": "Capitol",
+    "lat": 10.3157039,
+    "lon": 123.890942,
+    "display": "Capitol BRT Station, Osmeña Boulevard, Santa Cruz, Camputhaw, Cebu City, Central Visayas, 6000, Philippines"
+  },
+  {
+    "station": "Fuente",
+    "lat": 10.3092714,
+    "lon": 123.8934801,
+    "display": "Fuente Osmeña Circle, Santa Cruz, Camputhaw, Cebu City, Central Visayas, 6000, Philippines"
+  },
+  {
+    "station": "CNU",
+    "lat": 10.3016486,
+    "lon": 123.8967853,
+    "display": "Cebu Normal University, Osmeña Boulevard, Kabulihan, Sambag I, Calamba, Cebu City, Central Visayas, 6000, Philippines"
+  },
+  {
+    "station": "CSBT",
+    "lat": 10.2978881,
+    "lon": 123.8934661,
+    "display": "Cebu South Bus Terminal, Natalio Bacalso Avenue, Saremaa, Pahina Central, Calamba, Cebu City, Central Visayas, 6000, Philippines"
+  },
+  {
+    "station": "V. Rama",
+    "lat": 10.3016589,
+    "lon": 123.8866878,
+    "display": "Vicente Rama Avenue, Pailob, San Nicolas Proper, Calamba, Cebu City, Central Visayas, 6000, Philippines"
+  },
+  {
+    "station": "Mambaling",
+    "lat": 10.2911211,
+    "lon": 123.8772574,
+    "display": "Mambaling, Cebu City, Central Visayas, 6000, Philippines"
+  },
+  {
+    "station": "SM Seaside",
+    "lat": 10.2818233,
+    "lon": 123.8824099,
+    "display": "SM Seaside City Cebu, Cebu South Coastal Road, Cebu South Road Properties, Duljo Fatima, Cebu City, Central Visayas, 6000, Philippines"
+  },
+  {
+    "station": "Nustar",
+    "lat": 10.2693434,
+    "lon": 123.8782604,
+    "display": "Kawit Island, Cebu City, Central Visayas, 6045, Philippines"
+  },
+  {
+    "station": "Il Corso",
+    "lat": 10.2664299,
+    "lon": 123.8778053,
+    "display": "Il Corso, Cebu South Coastal Road, Cebu South Road Properties, Cogon Pardo, Cebu City, Central Visayas, 6000, Philippines"
+  },
+  {
+    "station": "SIT/CIT",
+    "lat": 10.2957503,
+    "lon": 123.8803769,
+    "display": "Cebu Institute of Technology - University, Natalio Bacalso Avenue, Tres de Abril Village, San Nicolas Proper, Duljo Fatima, Cebu City, Central Visayas, 6000, Philippines"
+  },
+  {
+    "station": "SM Arena",
+    "lat": 10.2841828,
+    "lon": 123.8825009,
+    "display": "SM Seaside Cebu Arena, F. Vestil Street, Cebu South Road Properties, Sawang Calero, Mambaling, Cebu City, Central Visayas, 6000, Philippines"
+  },
+  {
+    "station": "El Pardo",
+    "lat": 10.2794327,
+    "lon": 123.8554165,
+    "display": "Poblacion Pardo, Cebu City, Central Visayas, 6000, Philippines"
+  },
+  {
+    "station": "Samar Loop",
+    "lat": 10.3171442,
+    "lon": 123.9090804,
+    "display": "Samar Loop, Cebu Business Park, Luz, Cebu City, Central Visayas, 6000, Philippines"
+  }
+]

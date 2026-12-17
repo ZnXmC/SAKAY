@@ -1,0 +1,25 @@
+{
+  "name": "smart-mobility-for-all",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Inclusive, privacy-preserving real-time public transport tracking PWA (GTFS-Realtime protobuf → JSON edge proxy + zero-knowledge geofencing).",
+  "license": "MIT",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node tools/serve-local.js",
+    "dev": "node tools/serve-local.js",
+    "test": "node tools/test.js && node tools/test-sw.js && node tools/test-accounts.js && node tools/test-tour.js && node tools/check-theme.js",
+    "test:api": "node tools/test.js",
+    "test:sw": "node tools/test-sw.js",
+    "test:accounts": "node tools/test-accounts.js",
+    "sim": "node tools/sim-share.js",
+    "sim:fast": "node tools/sim-share.js --fast",
+    "bench": "node tools/bench.js"
+  },
+  "dependencies": {
+    "gtfs-realtime-bindings": "^2.2.0"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

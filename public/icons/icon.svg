@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Smart Mobility for All · app icon: bus + location pin -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0b3d66"/>
+      <stop offset="1" stop-color="#0a5c96"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="96" fill="url(#bg)"/>
+  <!-- bus body -->
+  <rect x="136" y="120" width="240" height="230" rx="28" fill="#ffffff"/>
+  <!-- windshield -->
+  <path d="M152 150 h208 a14 14 0 0 1 14 14 v70 a14 14 0 0 1 -14 14 H152 a14 14 0 0 1 -14 -14 v-70 a14 14 0 0 1 14 -14 z" fill="#9fd3f1"/>
+  <!-- lower windows -->
+  <rect x="140" y="262" width="100" height="60" rx="10" fill="#cfe6f5"/>
+  <rect x="272" y="262" width="100" height="60" rx="10" fill="#cfe6f5"/>
+  <!-- wheels -->
+  <circle cx="176" cy="366" r="30" fill="#123247"/>
+  <circle cx="336" cy="366" r="30" fill="#123247"/>
+  <circle cx="176" cy="366" r="12" fill="#e8f4fb"/>
+  <circle cx="336" cy="366" r="12" fill="#e8f4fb"/>
+  <!-- location pin -->
+  <path d="M256 368 c-38 0 -62 24 -62 56 0 40 62 88 62 88 s62 -48 62 -88 c0 -32 -24 -56 -62 -56 z" fill="#ffffff"/>
+  <circle cx="256" cy="424" r="22" fill="#0b6edf"/>
+</svg>

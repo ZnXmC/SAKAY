@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<!-- audit.html — static copy of the app shell markup for axe-core WCAG
+     auditing (same elements/ARIA as index.html; list items replicate the
+     dynamic markup the app generates, incl. demo badges + ETA rows). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>axe audit</title>
+<style>
+body { font-family: system-ui, sans-serif; margin: 0; font-size: 16px; line-height: 1.5; color: #171a21; }
+.skip-link { position: absolute; left: -9999px; top: 0; }
+.skip-link:focus { left: 0; }
+.app { display: flex; }
+.panel { width: 400px; border-left: 1px solid #e4e7ec; background: #fff; }
+.sheet-handle { width: 100%; border: none; background: transparent; padding: 8px 0 4px; display: flex; justify-content: center; cursor: grab; }
+.sheet-grip { width: 44px; height: 5px; border-radius: 999px; background: #c3c9d2; }
+.brand-bar { display: flex; align-items: center; gap: 10px; padding: 12px 16px; background: #101826; color: #fff; }
+.brand-logo { font-size: 24px; }
+.brand-title { font-size: 16px; font-weight: 800; }
+.brand-title .sub-inline { font-weight: 400; opacity: .72; }
+.brand-sub { font-size: 11.5px; opacity: .85; }
+.header-controls { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.live-dot { width: 9px; height: 9px; border-radius: 50%; background: #37d67a; }
+.offline-badge { display: none; border: none; font: inherit; cursor: pointer; }
+.settings-btn { background: rgba(255,255,255,.12); color: #fff; border: 1px solid rgba(255,255,255,.28); border-radius: 10px; padding: 8px 12px; font-size: 12.5px; min-height: 40px; }
+.contrib-bar { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; background: #f7f8fa; border-bottom: 1px solid #e4e7ec; }
+.contrib-sub { font-size: 12px; color: #5d6470; text-align: center; }
+.contrib-role { font-size: 12.5px; font-weight: 700; background: #fff; border: 1px solid #e4e7ec; border-radius: 10px; padding: 9px 12px; min-height: 44px; }
+.btn-contrib { flex: 1; font-size: 14px; font-weight: 800; border: none; border-radius: 10px; padding: 11px 10px; min-height: 44px; color: #fff; background: #0e7a44; }
+.contrib-route-input { font: inherit; font-size: 13px; color: #171a21; background: #fff; border: 1px solid #e4e7ec; border-radius: 10px; padding: 10px; min-height: 44px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.search-wrap { position: relative; display: flex; align-items: center; padding: 10px 14px; }
+.search-icon { position: absolute; left: 24px; font-size: 15px; }
+.place-search { width: 100%; font: inherit; font-size: 14.5px; border: 1px solid #e4e7ec; border-radius: 12px; padding: 11px 36px 11px 34px; min-height: 44px; }
+.search-clear { position: absolute; right: 22px; width: 28px; height: 28px; border-radius: 50%; border: none; background: #d5dae1; font-size: 13px; }
+.search-results { position: absolute; background: #fff; border: 1px solid #e4e7ec; border-radius: 12px; max-height: 260px; }
+.search-result { padding: 10px 14px; cursor: pointer; border-bottom: 1px solid rgba(0,0,0,.05); font-size: 13.5px; display: flex; gap: 8px; }
+.sr-name { font-weight: 700; }
+.sr-detail { color: #5d6470; font-size: 11.5px; }
+.settings-panel { border-bottom: 1px solid #e4e7ec; background: #f7f8fa; }
+.settings-rows { padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; }
+.set-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.set-label { font-size: 13px; font-weight: 600; color: #171a21; }
+.seg { display: inline-flex; background: #fff; border: 1px solid #e4e7ec; border-radius: 999px; padding: 3px; gap: 2px; }
+.seg button { border: none; background: transparent; color: #5d6470; font: inherit; font-size: 12.5px; font-weight: 700; padding: 6px 12px; border-radius: 999px; cursor: pointer; min-height: 34px; }
+.seg button.on { background: #1557d0; color: #fff; }
+.privacy-note { margin: 0 12px 10px; padding: 8px 10px; background: #fff; border: 1px solid #e4e7ec; border-radius: 10px; font-size: 12px; color: #5d6470; }
+.controls { padding: 10px 12px; display: flex; gap: 8px; border-bottom: 1px solid #e4e7ec; background: #f7f8fa; flex-wrap: wrap; align-items: center; }
+.sort-seg { flex: 1 1 100%; display: flex; }
+.sort-seg button { flex: 1; }
+.controls label { font-size: 13px; font-weight: 600; color: #5d6470; }
+input[type="search"] { font: inherit; border: 1px solid #e4e7ec; border-radius: 10px; padding: 8px 10px; min-height: 40px; }
+.corridor-strip { display: flex; gap: 6px; overflow-x: auto; padding: 8px 12px; border-bottom: 1px solid #e4e7ec; background: #f7f8fa; }
+.corridor-chip { flex: 0 0 auto; background: #fff; border: 1px solid #e4e7ec; border-radius: 999px; padding: 6px 12px; font-size: 12.5px; font-weight: 700; color: #171a21; min-height: 40px; }
+.traffic-summary { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-bottom: 1px solid #e4e7ec; font-size: 12.5px; color: #5d6470; background: #f7f8fa; }
+.traffic-pill { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 3px 11px; font-weight: 800; font-size: 12.5px; }
+.traffic-mini { font-size: 11px; padding: 2px 9px; }
+.traffic-flowing { background: #e2f2e8; color: #14532d; }
+.statusbar { padding: 8px 14px; font-size: 12.5px; color: #5d6470; border-bottom: 1px solid #e4e7ec; display: flex; gap: 10px; align-items: center; }
+.sheet-body { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: hidden; }
+.plans-section { border-bottom: 1px solid #e4e7ec; background: #f7f8fa; padding: 10px 12px; }
+.plans-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.plans-title { font-size: 13px; font-weight: 700; color: #171a21; }
+.plans-add-btn { background: #1557d0; color: #fff; border: none; border-radius: 999px; padding: 5px 12px; font-size: 12px; font-weight: 700; cursor: pointer; min-height: 32px; }
+.plan-form { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+.plan-label { font-size: 12px; font-weight: 600; color: #5d6470; }
+.plan-input { font: inherit; font-size: 13px; color: #171a21; background: #fff; border: 1px solid #e4e7ec; border-radius: 8px; padding: 7px 8px; min-height: 36px; width: 100%; }
+.plan-days { display: flex; gap: 4px; flex-wrap: wrap; }
+.plan-day { width: 36px; height: 36px; border-radius: 50%; border: 1px solid #e4e7ec; background: #fff; color: #5d6470; font-size: 11px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.plan-day.on { background: #1557d0; color: #fff; border-color: #1557d0; }
+.plan-toggle { font-size: 12px; color: #5d6470; display: flex; align-items: center; gap: 6px; }
+.plan-form-actions { display: flex; gap: 8px; margin-top: 4px; }
+.plan-cancel { flex: 1; background: #fff; border: 1px solid #e4e7ec; border-radius: 8px; padding: 8px; font-size: 12.5px; font-weight: 700; color: #5d6470; cursor: pointer; min-height: 36px; }
+.plan-save { flex: 1; background: #1557d0; color: #fff; border: none; border-radius: 8px; padding: 8px; font-size: 12.5px; font-weight: 700; cursor: pointer; min-height: 36px; }
+.plan-list { list-style: none; margin: 0; padding: 0; }
+.plan-list-empty { padding: 12px; text-align: center; color: #5d6470; font-size: 12.5px; }
+.plan-item { background: #fff; border: 1px solid #e4e7ec; border-radius: 10px; padding: 9px 11px; margin-bottom: 6px; }
+.plan-item-route { font-weight: 800; font-size: 13px; color: #1557d0; }
+.plan-item-streets { font-size: 11.5px; color: #5d6470; margin-top: 2px; }
+.plan-item-meta { font-size: 11.5px; color: #5d6470; margin-top: 3px; }
+.plan-item-loc { font-size: 11px; color: #5d6470; margin-top: 3px; }
+.plan-item-actions { display: flex; gap: 6px; margin-top: 6px; }
+.plan-locate-btn { background: #fff; border: 1px solid #e4e7ec; color: #1557d0; border-radius: 8px; padding: 5px 10px; font-size: 11.5px; font-weight: 700; cursor: pointer; min-height: 30px; }
+.plan-route-btn { background: #fff; border: 1px solid #e4e7ec; color: #1557d0; border-radius: 8px; padding: 5px 10px; font-size: 11.5px; font-weight: 700; cursor: pointer; min-height: 30px; }
+.plan-item-dist { font-size: 11.5px; color: #1557d0; margin-top: 3px; font-weight: 600; }
+.plan-delete-btn { background: #fff; border: 1px solid #e4e7ec; color: #b3261e; border-radius: 8px; padding: 5px 10px; font-size: 11.5px; font-weight: 700; cursor: pointer; min-height: 30px; }
+#vehicle-list { list-style: none; margin: 0; padding: 8px; }
+#vehicle-list li { border: 1px solid #e4e7ec; border-radius: 12px; padding: 11px 13px; margin-bottom: 9px; display: flex; gap: 11px; background: #fff; cursor: pointer; }
+.veh-main { flex: 1; }
+.veh-badges { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.veh-line2 { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 3px; }
+.veh-route { background: #101826; color: #fff; font-weight: 800; font-size: 12.5px; border-radius: 7px; padding: 2px 9px; }
+.veh-dest { font-size: 11.5px; color: #5d6470; font-weight: 600; }
+.role-badge-driver { display: inline-block; background: #e2f2e8; color: #14532d; font-weight: 800; font-size: 11px; border-radius: 999px; padding: 2px 8px; }
+.role-badge-passenger { display: inline-block; background: #f0f2f5; color: #1557d0; font-weight: 800; font-size: 11px; border-radius: 999px; padding: 2px 8px; }
+.role-badge-demo { display: inline-block; background: #5b3fa8; color: #fff; font-weight: 800; font-size: 11px; border-radius: 999px; padding: 2px 8px; }
+.role-badge-you { display: inline-block; background: #1557d0; color: #fff; font-weight: 800; font-size: 11px; border-radius: 999px; padding: 2px 8px; }
+.veh-id { font-size: 11.5px; color: #5d6470; }
+.veh-age { display: inline-block; font-size: 11px; color: #fff; border-radius: 999px; padding: 1px 8px; font-weight: 700; background: #7a828e; }
+.veh-age.fresh { background: #0e7a44; }
+.veh-age.recent { background: #1f6ab8; }
+.veh-age.stale { background: #6e562e; }
+.veh-meta { font-size: 12.5px; color: #5d6470; margin-top: 4px; }
+.veh-eta { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; font-size: 12.5px; color: #171a21; background: #f7f8fa; border-radius: 9px; padding: 6px 9px; }
+.veh-eta b { color: #1557d0; }
+.eta-nearest { display: inline-block; background: #1557d0; color: #fff; font-size: 10.5px; font-weight: 800; border-radius: 999px; padding: 1px 8px; }
+.veh-focus-btn { background: #fff; border: 1px solid #e4e7ec; color: #1557d0; border-radius: 10px; padding: 8px 12px; font-size: 12.5px; font-weight: 700; min-height: 40px; }
+#vehicle-list li.selected { border-color: #1557d0; }
+.map-wrap { flex: 1; position: relative; }
+#map { position: absolute; inset: 0; background: #e9edf2; }
+.map-note { position: absolute; bottom: 26px; left: 50%; transform: translateX(-50%); background: rgba(255,255,255,.84); border: 1px solid rgba(255,255,255,.6); border-radius: 999px; padding: 6px 15px; font-size: 12px; }
+#axe-results { position: fixed; left: 0; right: 0; bottom: 0; background: #fff; padding: 8px; font-family: monospace; white-space: pre-wrap; z-index: 9999; }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#vehicle-list">Skip to vehicle list</a>
+<div class="app">
+  <main class="map-wrap">
+    <div id="map" role="application" aria-label="Mapa sa mga sakyanan · interactive map of live vehicle positions and traffic"></div>
+    <div class="search-wrap" id="search-wrap">
+      <span class="search-icon" aria-hidden="true"></span>
+      <input type="search" id="place-search" class="place-search" placeholder="Search a place in Cebu… (e.g. SM Seaside)" aria-label="Search a place in Cebu" autocomplete="off">
+      <button type="button" id="search-clear" class="search-clear" aria-label="Clear search" hidden>✕</button>
+      <div class="search-results" id="search-results" role="listbox" aria-label="Search results" hidden>
+        <div class="search-result" role="option">
+          <span class="sr-name">SM Seaside City</span><div class="sr-detail">South Road Properties, Cebu City</div>
+        </div>
+      </div>
+    </div>
+    <p class="map-note"><strong>Viewers share nothing</strong> · Sharers are pseudonymous · <strong>Live every 2s</strong></p>
+  </main>
+  <aside class="panel" aria-label="Transit information panel">
+    <button type="button" class="sheet-handle" id="sheet-handle" aria-label="Adjust panel (drag or tap to expand)"><span class="sheet-grip" aria-hidden="true"></span></button>
+    <header class="brand-bar">
+      <div>
+        <div class="brand-title">Sakay Cebu <span class="sub-inline">· Smart Mobility for All</span></div>
+        <div class="brand-sub">Live transit &amp; traffic · crowdsourced · <span id="feed-city">Cebu City</span></div>
+      </div>
+      <div class="header-controls">
+        <span id="live-dot" class="live-dot" role="img" aria-label="Live data indicator: connected"></span>
+        <span id="last-update" class="brand-sub">live · 8s ago</span>
+        <button type="button" id="offline-badge" class="offline-badge" aria-label="Offline. Activate to retry sync now.">Offline · cached data</button>
+        <button type="button" class="settings-btn" id="settings-toggle" aria-expanded="true" aria-controls="settings-panel">Settings</button>
+      </div>
+    </header>
+    <div class="statusbar" id="statusbar">
+      <span id="feed-label">Cebu City · crowd (drivers &amp; passengers)</span>
+      <span class="sep"></span>
+      <span class="stats"><span id="veh-count">4</span> shared · <span id="geo-count">3</span> nearby</span>
+    </div>
+    <div class="sheet-body" id="sheet-body">
+    <div class="contrib-bar" id="contrib-bar">
+      <button type="button" class="btn-contrib" id="contrib-btn" aria-pressed="false">Share my location</button>
+      <div class="contrib-sub" id="contrib-sub" role="status">Anonymous · off in one tap</div>
+      <div class="contrib-rolesw">
+        <span class="contrib-rolesw-label" id="contrib-rolesw-label">Sharing as Driver</span>
+        <button type="button" class="contrib-rolesw-btn" id="contrib-rolesw-btn">Switch to Passenger</button>
+      </div>
+    </div>
+    <div id="settings-panel" class="settings-panel">
+      <div class="settings-rows">
+        <div class="set-row">
+          <div><div class="set-label">My location</div></div>
+          <div class="seg" id="center-seg" role="group" aria-label="My location source">
+            <button type="button" class="on">GPS</button>
+            <button type="button">Map view</button>
+          </div>
+        </div>
+        <div class="set-row">
+          <div><div class="set-label">Sharing role</div></div>
+          <div class="seg" id="role-seg" role="group" aria-label="Sharing role">
+            <button type="button" class="on">Driver</button>
+            <button type="button">Passenger</button>
+          </div>
+        </div>
+        <div class="set-row">
+          <div><div class="set-label">How to use</div><div class="set-hint">Step-by-step tour of the app</div></div>
+          <button type="button" class="contrib-role" id="tutorial-open-btn" aria-haspopup="dialog">Open tutorial</button>
+        </div>
+        <div class="set-row">
+          <div><div class="set-label">Route label</div></div>
+          <input type="text" id="contrib-route-input" class="contrib-route-input" placeholder="Route, e.g. 13C" aria-label="Jeepney route code" maxlength="8">
+        </div>
+        <div class="set-row" id="driver-id-row">
+          <div><div class="set-label">Plate number</div></div>
+          <div class="contrib-id-row">
+            <input type="text" id="driver-plate-input" class="contrib-id-input" placeholder="ABC 1234" maxlength="12">
+            <span class="contrib-id-status none" id="driver-id-status">Not registered</span>
+          </div>
+        </div>
+        <div class="set-row">
+          <div><div class="set-label">Route line</div></div>
+          <div class="seg" id="roads-seg" role="group" aria-label="Route line">
+            <button type="button" class="on">Roads</button>
+            <button type="button">Straight</button>
+          </div>
+        </div>
+        <div class="set-row">
+          <div><div class="set-label">Test vehicles</div></div>
+          <div class="seg" id="demo-seg" role="group" aria-label="Test vehicles">
+            <button type="button" class="on">Off</button>
+            <button type="button">On</button>
+          </div>
+        </div>
+        <div class="set-row">
+          <div><div class="set-label">Theme</div></div>
+          <div class="seg" id="theme-seg" role="group" aria-label="Color theme">
+            <button type="button">Auto</button>
+            <button type="button" class="on">Light</button>
+            <button type="button">Dark</button>
+          </div>
+        </div>
+        <div class="set-row">
+          <div><div class="set-label">Traffic lines</div></div>
+          <div class="seg" id="traffic-seg" role="group" aria-label="Traffic lines">
+            <button type="button" class="on">On</button>
+            <button type="button">Off</button>
+          </div>
+        </div>
+        <div class="set-row">
+          <div><div class="set-label">Offline use</div><div class="set-hint" id="offline-hint">Ready for zero-data days · 312 map pieces + routes saved</div></div>
+        </div>
+        <div class="set-row">
+          <div><div class="set-label">Route</div><div class="set-hint" id="current-route-hint">13C · Talamban → Colon</div></div>
+          <button type="button" class="change-route-btn" id="change-route-btn">Change</button>
+        </div>
+        <div class="set-row">
+          <div><div class="set-label">Install app</div></div>
+          <button type="button" class="settings-btn" id="install-btn" hidden>Install</button>
+        </div>
+      </div>
+      <div class="driver-reg-section" id="driver-reg-section">
+        <div class="driver-reg-title">Driver Registration</div>
+        <div class="set-hint">Pilot study only: registration does not affect live sharing.</div>
+        <div class="driver-reg-form" id="driver-reg-form" hidden>
+          <div class="driver-reg-row">
+            <label class="driver-reg-label" for="reg-name">Full name</label>
+            <input type="text" id="reg-name" class="driver-reg-input" placeholder="Juan Dela Cruz" maxlength="80">
+          </div>
+          <div class="driver-reg-row">
+            <label class="driver-reg-label" for="reg-plate">License plate number</label>
+            <input type="text" id="reg-plate" class="driver-reg-input" placeholder="ABC 1234" maxlength="12">
+          </div>
+          <div class="driver-reg-row">
+            <label class="driver-reg-label" for="reg-phone">Phone (optional)</label>
+            <input type="tel" id="reg-phone" class="driver-reg-input" placeholder="0917 123 4567" maxlength="20">
+          </div>
+          <div class="driver-reg-actions">
+            <button type="button" class="driver-reg-cancel" id="reg-cancel">Cancel</button>
+            <button type="button" class="driver-reg-submit" id="reg-submit">Register</button>
+          </div>
+          <div class="driver-reg-msg hidden" id="reg-msg"></div>
+        </div>
+      </div>
+      <a href="/admin.html" class="admin-link" id="admin-link">Admin Panel - Driver Verification</a>
+      <p class="privacy-note" id="roads-note"><b>Road routing:</b> when you select a vehicle, its route line follows real Cebu streets and the ETA uses actual road distance (via the free OSRM router). To draw that path, your position and the vehicle's position are sent for <b>that one route only</b> · nothing is stored, and no route is requested until you tap a vehicle. Choose <b>Straight</b> to keep routing fully off.</p>
+      <p class="privacy-note" id="demo-note"><b>Demo mode:</b> adds clearly-badged <b>test vehicles riding real Cebu jeepney routes</b> (02B, 13C, 10M…) so you can watch ETA &amp; distance update every 2 s. They are <b>not real drivers</b>, never count toward traffic, and disappear when you turn it off. <b>Zero-knowledge viewing:</b> geofencing runs entirely in your browser; your GPS never leaves this device unless you press Share.</p>
+    </div>
+    <div class="controls">
+      <div class="seg sort-seg" id="sort-seg" role="group" aria-label="Sort vehicles">
+        <button type="button" class="on">Recent</button>
+        <button type="button">Nearest</button>
+        <button type="button">Fastest</button>
+      </div>
+    </div>
+    <div class="corridor-strip" id="place-strip" role="group" aria-label="Cebu terminals and stations quick jump">
+      <button type="button" class="corridor-chip" aria-label="Fly to CSBT (South Bus) terminal">CSBT (South Bus)</button>
+      <button type="button" class="corridor-chip" aria-label="Fly to North Bus Terminal">North Bus Terminal</button>
+      <button type="button" class="corridor-chip" aria-label="Fly to IT Park">IT Park</button>
+      <button type="button" class="corridor-chip" aria-label="Fly to Fuente Osmeña">Fuente Osmeña</button>
+      <button type="button" class="corridor-chip" aria-label="Fly to Colon downtown">Colon (downtown)</button>
+    </div>
+    <div class="traffic-summary" role="status" aria-live="polite">
+      <span class="traffic-pill traffic-flowing">Flowing</span>
+      <span>median 31 km/h</span>
+      <span>· 4 probes</span>
+      <span class="traffic-pill traffic-mini traffic-flowing">13C 28</span>
+      <span class="traffic-pill traffic-mini traffic-moderate">02B 14</span>
+    </div>
+    <div class="plans-section" id="plans-section">
+      <div class="plans-header">
+        <span class="plans-title">Planned jeep trips</span>
+        <button type="button" class="plans-add-btn" id="plans-add-btn" aria-label="Plan a new jeep trip">+ Plan a trip</button>
+      </div>
+      <div class="plan-form" id="plan-form" hidden>
+        <div class="plan-form-row">
+          <label class="plan-label" for="plan-route">Jeepney route</label>
+          <input type="text" id="plan-route" class="plan-input" list="plan-route-list" placeholder="Type or pick, e.g. 13C" maxlength="8" autocomplete="off">
+          <datalist id="plan-route-list">
+            <option value="02B">02B · South Bus → Colon</option>
+            <option value="13C">13C · Talamban → Colon</option>
+            <option value="10M">10M · Bulacao → SM City</option>
+            <option value="14D">14D · Ayala → Colon</option>
+            <option value="03Q">03Q · Ayala → SM City</option>
+            <option value="62B">62B · Pit-os → Carbon</option>
+          </datalist>
+        </div>
+        <div class="plan-form-row">
+          <span class="plan-label" id="plan-dir-label">Which way?</span>
+          <div class="seg" id="plan-dir-seg" role="group" aria-labelledby="plan-dir-label">
+            <button type="button" class="on">Going</button>
+            <button type="button">Coming back</button>
+          </div>
+        </div>
+        <div class="plan-form-row">
+          <label class="plan-label" for="plan-streets">Streets you pass</label>
+          <input type="text" id="plan-streets" class="plan-input" placeholder="e.g. Colon St → Osmeña Blvd" autocomplete="off">
+        </div>
+        <div class="plan-form-row">
+          <label class="plan-label" for="plan-depart">What time do you leave?</label>
+          <input type="time" id="plan-depart" class="plan-input">
+        </div>
+        <div class="plan-form-row">
+          <label class="plan-label" for="plan-trip-len">How long is the trip? (minutes)</label>
+          <input type="number" id="plan-trip-len" class="plan-input" placeholder="45" min="5" max="240">
+        </div>
+        <div class="plan-form-row">
+          <label class="plan-label" for="plan-seats">Free seats (optional)</label>
+          <input type="number" id="plan-seats" class="plan-input" placeholder="e.g. 20" min="1" max="60">
+        </div>
+        <div class="plan-form-row">
+          <label class="plan-label" for="plan-notes">Extra notes (optional)</label>
+          <input type="text" id="plan-notes" class="plan-input" placeholder="e.g. via Fuente, aircon" autocomplete="off">
+        </div>
+        <div class="plan-form-row">
+          <span class="plan-label" id="plan-days-label">Which days?</span>
+          <div class="plan-days" id="plan-days" role="group" aria-labelledby="plan-days-label">
+            <button type="button" class="plan-day" data-d="Mon" aria-pressed="false" aria-label="Monday">M</button>
+            <button type="button" class="plan-day on" data-d="Tue" aria-pressed="true" aria-label="Tuesday">T</button>
+            <button type="button" class="plan-day" data-d="Wed" aria-pressed="false" aria-label="Wednesday">W</button>
+            <button type="button" class="plan-day" data-d="Thu" aria-pressed="false" aria-label="Thursday">T</button>
+            <button type="button" class="plan-day" data-d="Fri" aria-pressed="false" aria-label="Friday">F</button>
+            <button type="button" class="plan-day" data-d="Sat" aria-pressed="false" aria-label="Saturday">S</button>
+            <button type="button" class="plan-day" data-d="Sun" aria-pressed="false" aria-label="Sunday">S</button>
+          </div>
+        </div>
+        <div class="plan-form-row">
+          <span class="plan-label" id="plan-recurring-label">Repeat</span>
+          <label class="plan-toggle"><input type="checkbox" id="plan-recurring" aria-labelledby="plan-recurring-label"> Yes, repeat every week</label>
+        </div>
+        <div class="plan-form-actions">
+          <button type="button" class="plan-cancel" id="plan-cancel">Cancel</button>
+          <button type="button" class="plan-save" id="plan-save">Save Plan</button>
+        </div>
+      </div>
+      <ul class="plan-list" id="plan-list" aria-label="Saved route plans" aria-live="polite">
+        <li class="plan-item">
+          <div class="plan-item-route">13C</div>
+          <div class="plan-item-streets">Talamban Rd → N. Escario St → Colon St</div>
+          <div class="plan-item-meta"><b>06:30</b> · about 45 min · Tue, Thu · every week · going · 20 free seats</div>
+          <div class="plan-item-streets">via Fuente, aircon</div>
+          <div class="plan-item-dist" data-route="13C">Route passes ~400 m from you</div>
+          <div class="plan-item-loc">Last location: 10.3100, 123.8930 · 5 min ago</div>
+          <div class="plan-item-actions">
+            <button type="button" class="plan-locate-btn" data-lat="10.31000" data-lon="123.89300">Locate</button>
+            <button type="button" class="plan-delete-btn" data-pid="plan-sample1">Delete</button>
+          </div>
+        </li>
+      </ul>
+    </div>
+    <ul id="vehicle-list" tabindex="-1" aria-label="Vehicle list" aria-live="polite">
+      <li data-vid="a3f91c02" class="nearest">
+        <div class="veh-main">
+          <div class="veh-badges">
+            <span class="role-badge-driver">Driver</span>
+            <span class="role-badge-you">You</span>
+          </div>
+          <div class="veh-line2">
+            <span class="veh-route">13C</span>
+            <span class="veh-id">a3f91c02</span>
+            <span class="veh-age fresh">8s</span>
+          </div>
+          <div class="veh-meta">Speed <b>28 km/h</b></div>
+          <div class="veh-eta"><b>400 m</b> from you <span class="eta-nearest">NEAREST</span> · about <b>1 min</b> to reach you</div>
+        </div>
+        <button type="button" class="veh-focus-btn" data-lat="10.29904" data-lon="123.88129" data-vid="a3f91c02">Locate</button>
+      </li>
+      <li data-vid="demo-13c" class="selected">
+        <div class="veh-main">
+          <div class="veh-badges">
+            <span class="role-badge-demo">DEMO TEST</span>
+            <span class="role-badge-driver">Driver</span>
+          </div>
+          <div class="veh-line2">
+            <span class="veh-route">13C</span>
+            <span class="veh-dest">to Colon</span>
+            <span class="veh-id">demo-13c</span>
+            <span class="veh-age fresh">1s</span>
+          </div>
+          <div class="veh-meta">Speed <b>22 km/h</b></div>
+          <div class="veh-eta"><b>1.2 km</b> from you · about <b>3 min</b> to reach you</div>
+        </div>
+        <button type="button" class="veh-focus-btn" data-lat="10.31000" data-lon="123.89300" data-vid="demo-13c">Locate</button>
+      </li>
+      <li data-vid="7b02d4ea">
+        <div class="veh-main">
+          <div class="veh-badges">
+            <span class="role-badge-passenger">Passenger</span>
+          </div>
+          <div class="veh-line2">
+            <span class="veh-route">Shared (passenger)</span>
+            <span class="veh-id">7b02d4ea</span>
+            <span class="veh-age recent">23s</span>
+          </div>
+          <div class="veh-meta">Speed <b>34 km/h</b></div>
+          <div class="veh-eta"><b>800 m</b> from you · 10 min walk</div>
+        </div>
+        <button type="button" class="veh-focus-btn" data-lat="10.30927" data-lon="123.89348" data-vid="7b02d4ea">Locate</button>
+      </li>
+    </ul>
+    </div><!-- /.sheet-body -->
+  </aside>
+</div>
+<div class="tour-view" id="tour-view">
+  <div class="tour-card" role="dialog" aria-modal="true" aria-labelledby="tour-title">
+    <div class="tour-eyebrow" id="tour-eyebrow">Step 1 of 5</div>
+    <h2 class="tour-title" id="tour-title" tabindex="-1">Welcome to Sakay Cebu</h2>
+    <p class="tour-body" id="tour-body">Live jeeps, traffic and terminals in about 30 seconds.</p>
+    <div class="tour-dots" id="tour-dots" role="group" aria-label="Tutorial progress">
+      <button type="button" class="on" aria-current="step" aria-label="Go to step 1: Welcome to Sakay Cebu"></button>
+      <button type="button" aria-label="Go to step 2: Live jeeps, nearest first"></button>
+      <button type="button" aria-label="Go to step 3: Share to help others"></button>
+      <button type="button" aria-label="Go to step 4: Search and terminal chips"></button>
+      <button type="button" aria-label="Go to step 5: Settings and your privacy"></button>
+    </div>
+    <div class="tour-actions">
+      <button type="button" class="tour-back" id="tour-back">Back</button>
+      <button type="button" class="tour-skip" id="tour-skip">Skip</button>
+      <button type="button" class="tour-next" id="tour-next">Next</button>
+    </div>
+  </div>
+</div>
+<div class="tour-veil" id="tour-veil-t"></div>
+<div class="tour-veil" id="tour-veil-b"></div>
+<div class="tour-veil" id="tour-veil-l"></div>
+<div class="tour-veil" id="tour-veil-r"></div>
+<div class="tour-hole" id="tour-hole"></div>
+<div class="tour-card tour-tip" id="tour-tip" role="dialog" aria-modal="true" aria-labelledby="tour-tip-title">
+  <div class="tour-eyebrow" id="tour-eyebrow-tip">Step 2 of 5</div>
+  <h2 class="tour-title" id="tour-title-tip" tabindex="-1">Live jeeps, nearest first</h2>
+  <p class="tour-body" id="tour-body-tip">Every row here is a jeep or bus sharing right now, nearest first.</p>
+  <div class="tour-dots" id="tour-dots-tip" role="group" aria-label="Tutorial progress">
+    <button type="button" aria-label="Go to step 1"></button>
+    <button type="button" class="on" aria-current="step" aria-label="Go to step 2"></button>
+    <button type="button" aria-label="Go to step 3"></button>
+    <button type="button" aria-label="Go to step 4"></button>
+    <button type="button" aria-label="Go to step 5"></button>
+  </div>
+  <div class="tour-actions">
+    <button type="button" class="tour-back" id="tour-back-tip">Back</button>
+    <button type="button" class="tour-skip" id="tour-skip-tip">Skip</button>
+    <button type="button" class="tour-next" id="tour-next-tip">Next</button>
+  </div>
+</div>
+<div id="axe-results">running…</div>
+<script src="vendor/axe.min.js"></script>
+<script>
+  axe.run(document, { runOnly: { type: 'tag', values: ['wcag2', 'wcag2a', 'wcag21', 'wcag21a', 'wcag2aa', 'wcag21aa'] } })
+    .then(function (results) {
+      var out = {
+        passes: results.passes.length,
+        violations: results.violations.length,
+        incomplete: results.incomplete.length,
+        violationDetails: results.violations.map(function (v) {
+          return { id: v.id, impact: v.impact, help: v.help, nodes: v.nodes.length };
+        })
+      };
+      var el = document.getElementById('axe-results');
+      el.textContent = 'AXE_RESULTS:' + JSON.stringify(out);
+      document.title = 'AXE_DONE violations=' + out.violations;
+    })
+    .catch(function (e) {
+      document.getElementById('axe-results').textContent = 'AXE_ERROR:' + String(e);
+    });
+</script>
+</body>
+</html>
